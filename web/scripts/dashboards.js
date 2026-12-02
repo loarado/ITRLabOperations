@@ -176,13 +176,33 @@ function setupProjects() {
   let editingProjectId = null;
   let member = null;
   let projects = [];
+  let projectsLoaded = false;
   let selectedProject = null;
   let restoredDraft = false;
+  let guideExpanded = false;
+  let guideFormRevealed = false;
   const suggestionState = new WeakMap();
   const vendorSuggestionState = new WeakMap();
 
   function setProjectLoading(loading) {
     $('#projectLoading').hidden = !loading;
+  }
+
+  function shouldGateProjectForm() {
+    return Boolean(member && projectsLoaded && !projects.length && !guideFormRevealed);
+  }
+
+  function updateProjectGuide() {
+    const guide = $('#projectGuideCard');
+    const ready = Boolean(member && projectsLoaded);
+    guide.hidden = !ready;
+    if (!ready) return;
+    const noProjects = !projects.length;
+    const expanded = guideExpanded;
+    $('#projectGuideToggle').setAttribute('aria-expanded', String(expanded));
+    $('#projectGuideToggle').textContent = expanded ? 'Close the ITR Project Guide' : 'Open the ITR Project Guide';
+    $('#projectGuideContent').hidden = !expanded;
+    $('#jumpToProjectForm').hidden = !noProjects;
   }
 
   function money(estimate = {}) {
@@ -279,12 +299,13 @@ function setupProjects() {
     $('#backToProjects').hidden = !projects.length;
   }
   function setEditorVisible(visible, focus = false) {
-    $('#projectEditorCard').hidden = !visible;
+    const editorVisible = visible && !shouldGateProjectForm();
+    $('#projectEditorCard').hidden = !editorVisible;
     if (visible) $('#projectReviewCard').hidden = true;
     if (visible && projects.length) $('#myProjectsCard').hidden = true;
     if (!visible && projects.length) $('#myProjectsCard').hidden = false;
     updateEditorHeading();
-    if (visible && focus) {
+    if (editorVisible && focus) {
       $('#projectEditorCard').scrollIntoView({ block: 'start', behavior: 'smooth' });
       $('#project-title').focus();
     }
@@ -317,9 +338,11 @@ function setupProjects() {
     $('#projectVisitorNotice').hidden = !!member;
     if (!member) {
       projects = [];
+      projectsLoaded = false;
       selectedProject = null;
       $('#myProjectsCard').hidden = true;
       setProjectLoading(false);
+      updateProjectGuide();
       setEditorVisible(true);
       return;
     }
@@ -551,13 +574,19 @@ function setupProjects() {
     }
     response = response || await request('/api/projects/mine');
     projects = response.projects || [];
+    projectsLoaded = true;
     setProjectLoading(false);
     $('#myProjectsCard').hidden = !projects.length;
     if (!projects.length) {
       selectedProject = null;
+      guideExpanded = true;
+      guideFormRevealed = false;
+      updateProjectGuide();
       setEditorVisible(true);
       return;
     }
+    guideExpanded = false;
+    updateProjectGuide();
     renderProjects();
     if (selectedProject) {
       const refreshed = projects.find((project) => project.projectId === selectedProject.projectId);
@@ -939,6 +968,16 @@ function setupProjects() {
   }
   $('#addItem').addEventListener('click', () => { $('#lineItems').append(itemFields()); subtotal(); });
   $('#addDocumentationLink').addEventListener('click', () => { $('#documentationLinks').append(documentationFields()); saveDraft(); });
+  $('#projectGuideToggle').addEventListener('click', () => {
+    guideExpanded = !guideExpanded;
+    updateProjectGuide();
+  });
+  $('#jumpToProjectForm').addEventListener('click', () => {
+    guideFormRevealed = true;
+    guideExpanded = false;
+    updateProjectGuide();
+    setEditorVisible(true, true);
+  });
   $('#newProject').addEventListener('click', () => {
     if (editingProjectId && !confirm('Leave this project without saving the edits? Your saved project will not change.')) return;
     if (editingProjectId) {
