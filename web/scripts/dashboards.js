@@ -145,6 +145,32 @@ function setupAdmin() {
 
 function setupProjects() {
   const form = $('#projectForm');
+  const projectTabs = [...document.querySelectorAll('.project-tabs [role=tab]')];
+
+  function selectProjectTab(tab) {
+    projectTabs.forEach((candidate) => {
+      const selected = candidate === tab;
+      candidate.setAttribute('aria-selected', String(selected));
+      candidate.tabIndex = selected ? 0 : -1;
+      $('#' + candidate.getAttribute('aria-controls')).hidden = !selected;
+    });
+  }
+
+  projectTabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => selectProjectTab(tab));
+    tab.addEventListener('keydown', (event) => {
+      let nextIndex = null;
+      if (event.key === 'ArrowRight') nextIndex = (index + 1) % projectTabs.length;
+      if (event.key === 'ArrowLeft') nextIndex = (index - 1 + projectTabs.length) % projectTabs.length;
+      if (event.key === 'Home') nextIndex = 0;
+      if (event.key === 'End') nextIndex = projectTabs.length - 1;
+      if (nextIndex === null) return;
+      event.preventDefault();
+      projectTabs[nextIndex].focus();
+      selectProjectTab(projectTabs[nextIndex]);
+    });
+  });
+
   const savedKey = 'itr-project-request-draft';
   let itemNumber = 0;
   let editingProjectId = null;
