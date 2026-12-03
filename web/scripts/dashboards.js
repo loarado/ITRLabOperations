@@ -181,6 +181,8 @@ function setupProjects() {
   let restoredDraft = false;
   let guideExpanded = false;
   let guideFormRevealed = false;
+  let guideStep = 'intent';
+  const guideAnswers = { mode: '', format: '', scale: '', parts_source: '', needs_lab: '', funding: '' };
   const suggestionState = new WeakMap();
   const vendorSuggestionState = new WeakMap();
 
@@ -190,6 +192,134 @@ function setupProjects() {
 
   function shouldGateProjectForm() {
     return Boolean(member && projectsLoaded && !projects.length && !guideFormRevealed);
+  }
+
+  function guideButton(label, value, selected, onClick) {
+    const button = node('button', label, 'project-guide-option');
+    button.type = 'button';
+    button.setAttribute('aria-pressed', String(selected));
+    button.dataset.guideValue = value;
+    button.addEventListener('click', onClick);
+    return button;
+  }
+
+  function guideBack() {
+    if (guideStep === 'join') guideStep = 'intent';
+    else if (guideStep === 'combat') guideStep = 'format';
+    else if (guideStep === 'format') guideStep = 'intent';
+    else if (guideStep === 'custom') guideStep = 'format';
+    else if (guideStep === 'workspace') guideStep = 'custom';
+    else if (guideStep === 'custom-leaf') guideStep = 'workspace';
+    renderProjectGuideFlow();
+  }
+
+  function guideLeaf(title, description) {
+    const flow = $('#projectGuideFlow');
+    const leaf = node('section', '', 'project-guide-leaf');
+    leaf.append(node('p', 'PROJECT GUIDE', 'project-guide-progress'), node('h3', title), node('p', description, 'hint'));
+    const actions = node('div', '', 'project-guide-actions');
+    const back = node('button', 'Back');
+    back.type = 'button';
+    back.addEventListener('click', guideBack);
+    actions.append(back);
+    leaf.append(actions);
+    flow.replaceChildren(leaf);
+  }
+
+  function renderProjectGuideFlow() {
+    const flow = $('#projectGuideFlow');
+    if (!flow) return;
+    if (guideStep === 'join') {
+      guideLeaf('Join Existing Project', 'You are ready to connect with an existing ITR project. The Active Projects directory will be available here soon.');
+      return;
+    }
+    if (guideStep === 'combat') {
+      guideLeaf('Combat Robotics', 'You are ready to explore the standardized Combat Robotics path.');
+      return;
+    }
+    if (guideStep === 'custom-leaf') {
+      const funded = guideAnswers.funding === 'club';
+      guideLeaf(funded ? 'Funded Custom Project' : 'Lab-Only Custom Project', funded
+        ? 'You are ready to plan a custom project that needs IIT / ITR club funding.'
+        : 'You are ready to plan a custom project using lab stock, 3D printing, or your own funding.');
+      return;
+    }
+
+    const question = node('section', '', 'project-guide-question');
+    const progress = node('p', `Step ${{ intent: 1, format: 2, custom: 3, workspace: 4 }[guideStep]} of 4`, 'project-guide-progress');
+    question.append(progress);
+    const options = node('div', '', 'project-guide-options');
+    if (guideStep === 'intent') {
+      question.append(node('h3', 'Do you want to build your own robot/project from scratch, or join an existing team?'));
+      options.append(
+        guideButton('Build my own project', 'build', guideAnswers.mode === 'build', () => { guideAnswers.mode = 'build'; guideStep = 'format'; renderProjectGuideFlow(); }),
+        guideButton('Join an existing project', 'join', guideAnswers.mode === 'join', () => { guideAnswers.mode = 'join'; guideStep = 'join'; renderProjectGuideFlow(); }),
+      );
+    } else if (guideStep === 'format') {
+      question.append(node('h3', 'Do you want to compete in a standardized format (like 1 lb Combat Robotics) using starter templates, or design a custom build?'));
+      options.append(
+        guideButton('Combat Robotics / Standardized Kit', 'combat', guideAnswers.format === 'combat', () => { guideAnswers.format = 'combat'; guideStep = 'combat'; renderProjectGuideFlow(); }),
+        guideButton('Custom Build', 'custom', guideAnswers.format === 'custom', () => { guideAnswers.format = 'custom'; guideStep = 'custom'; renderProjectGuideFlow(); }),
+      );
+    } else if (guideStep === 'custom') {
+      question.append(node('h3', 'What describes your custom build best?'));
+      const scale = node('fieldset', '', 'project-guide-fieldset');
+      scale.append(node('legend', 'Scale'));
+      const scaleOptions = node('div', '', 'project-guide-options');
+      scaleOptions.append(
+        guideButton('Small / Desktop', 'small', guideAnswers.scale === 'small', () => { guideAnswers.scale = 'small'; renderProjectGuideFlow(); }),
+        guideButton('Large / Complex (e.g., 3×3 ft)', 'large', guideAnswers.scale === 'large', () => { guideAnswers.scale = 'large'; renderProjectGuideFlow(); }),
+      );
+      scale.append(scaleOptions);
+      const parts = node('fieldset', '', 'project-guide-fieldset');
+      parts.append(node('legend', 'Parts'));
+      const partsOptions = node('div', '', 'project-guide-options');
+      partsOptions.append(
+        guideButton('Lab stock & 3D printing only', 'lab', guideAnswers.parts_source === 'lab', () => { guideAnswers.parts_source = 'lab'; renderProjectGuideFlow(); }),
+        guideButton('Need to buy new/custom parts', 'purchase', guideAnswers.parts_source === 'purchase', () => { guideAnswers.parts_source = 'purchase'; renderProjectGuideFlow(); }),
+      );
+      parts.append(partsOptions);
+      question.append(scale, parts);
+    } else {
+      question.append(node('h3', 'Workspace & funding'));
+      const workspace = node('fieldset', '', 'project-guide-fieldset');
+      workspace.append(node('legend', 'Workspace'));
+      const workspaceOptions = node('div', '', 'project-guide-options');
+      workspaceOptions.append(
+        guideButton('Need Elevate Underground Lab tools/space', 'lab', guideAnswers.needs_lab === 'lab', () => { guideAnswers.needs_lab = 'lab'; renderProjectGuideFlow(); }),
+        guideButton('Have my own workspace', 'own', guideAnswers.needs_lab === 'own', () => { guideAnswers.needs_lab = 'own'; renderProjectGuideFlow(); }),
+      );
+      workspace.append(workspaceOptions);
+      const funding = node('fieldset', '', 'project-guide-fieldset');
+      funding.append(node('legend', 'Funding'));
+      const fundingOptions = node('div', '', 'project-guide-options');
+      fundingOptions.append(
+        guideButton('Need IIT / ITR club funding', 'club', guideAnswers.funding === 'club', () => { guideAnswers.funding = 'club'; renderProjectGuideFlow(); }),
+        guideButton('Self-funding 100% of parts', 'self', guideAnswers.funding === 'self', () => { guideAnswers.funding = 'self'; renderProjectGuideFlow(); }),
+      );
+      funding.append(fundingOptions);
+      question.append(workspace, funding);
+    }
+    question.append(options);
+    const actions = node('div', '', 'project-guide-actions');
+    if (guideStep !== 'intent') {
+      const back = node('button', 'Back');
+      back.type = 'button';
+      back.addEventListener('click', guideBack);
+      actions.append(back);
+    }
+    if (guideStep === 'custom' || guideStep === 'workspace') {
+      const ready = guideStep === 'custom'
+        ? Boolean(guideAnswers.scale && guideAnswers.parts_source)
+        : Boolean(guideAnswers.needs_lab && guideAnswers.funding);
+      const next = node('button', guideStep === 'workspace' ? 'See my path' : 'Continue', 'primary');
+      next.type = 'button';
+      next.disabled = !ready;
+      next.addEventListener('click', () => { guideStep = guideStep === 'custom' ? 'workspace' : 'custom-leaf'; renderProjectGuideFlow(); });
+      actions.append(next);
+    }
+    question.append(actions);
+    flow.replaceChildren(question);
   }
 
   function updateProjectGuide() {
@@ -203,6 +333,7 @@ function setupProjects() {
     $('#projectGuideToggle').textContent = expanded ? 'Close the ITR Project Guide' : 'Open the ITR Project Guide';
     $('#projectGuideContent').hidden = !expanded;
     $('#jumpToProjectForm').hidden = !noProjects;
+    if (expanded) renderProjectGuideFlow();
   }
 
   function updateVisitorProjectWelcome() {

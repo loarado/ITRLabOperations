@@ -4,6 +4,25 @@ from browser_features import Features
 from playwright.sync_api import expect
 
 class Updates(Features):
+    def test_project_guide_branches_and_back_navigation(self):
+        class AccountStub:
+            user=dict(id='00000000-0000-0000-0000-000000000001',name='Ada Builder',email='ada@example.test')
+            def session_user(self,token): return self.user if token=='member-token' else None
+            def delete_session(self,token): pass
+        self.server.accounts=AccountStub()
+        self.context.add_cookies([dict(name='itr_session',value='member-token',url=self.url)])
+        p=self.page;p.goto(self.url+'/project_dashboard.html')
+        expect(p.locator('#projectGuideContent')).to_be_visible();expect(p.locator('#projectGuideFlow')).to_contain_text('Step 1 of 4')
+        p.get_by_role('button',name='Join an existing project',exact=True).click();expect(p.locator('#projectGuideFlow')).to_contain_text('Join Existing Project')
+        p.get_by_role('button',name='Back',exact=True).click();expect(p.locator('#projectGuideFlow')).to_contain_text('Step 1 of 4')
+        p.get_by_role('button',name='Build my own project',exact=True).click();expect(p.locator('#projectGuideFlow')).to_contain_text('Step 2 of 4')
+        p.get_by_role('button',name='Combat Robotics / Standardized Kit',exact=True).click();expect(p.locator('#projectGuideFlow')).to_contain_text('Combat Robotics')
+        p.get_by_role('button',name='Back',exact=True).click();expect(p.locator('#projectGuideFlow')).to_contain_text('Step 2 of 4')
+        p.get_by_role('button',name='Custom Build',exact=True).click();p.get_by_role('button',name='Small / Desktop',exact=True).click();p.get_by_role('button',name='Lab stock & 3D printing only',exact=True).click();p.get_by_role('button',name='Continue',exact=True).click()
+        p.get_by_role('button',name='Need Elevate Underground Lab tools/space',exact=True).click();p.get_by_role('button',name='Self-funding 100% of parts',exact=True).click();p.get_by_role('button',name='See my path',exact=True).click();expect(p.locator('#projectGuideFlow')).to_contain_text('Lab-Only Custom Project')
+        p.get_by_role('button',name='Back',exact=True).click();expect(p.locator('#projectGuideFlow')).to_contain_text('Step 4 of 4')
+        p.get_by_role('button',name='Need IIT / ITR club funding',exact=True).click();p.get_by_role('button',name='See my path',exact=True).click();expect(p.locator('#projectGuideFlow')).to_contain_text('Funded Custom Project')
+
     def test_project_submission_review_preserves_draft_and_uses_server_validation(self):
         class AccountStub:
             user=dict(id='00000000-0000-0000-0000-000000000001',name='Ada Builder',email='ada@example.test')
