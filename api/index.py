@@ -226,6 +226,28 @@ def setup():
             creator_name TEXT NOT NULL DEFAULT '', updated_by UUID REFERENCES itr_users(id) ON DELETE SET NULL,
             updater_name TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
           );
+          CREATE TABLE IF NOT EXISTS combat_robotics_interest (
+            id SERIAL PRIMARY KEY,
+            member_email TEXT UNIQUE NOT NULL,
+            member_name TEXT NOT NULL,
+            experience_level TEXT NOT NULL DEFAULT 'beginner'
+              CHECK (experience_level IN ('beginner', 'cad_3d_printing', 'experienced')),
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+          );
+          CREATE TABLE IF NOT EXISTS active_projects_directory (
+            id SERIAL PRIMARY KEY,
+            source_type TEXT NOT NULL CHECK (source_type IN ('exec_curated', 'site_native')),
+            linked_project_id TEXT NULL REFERENCES itr_projects(id) ON DELETE SET NULL,
+            title TEXT NOT NULL,
+            summary TEXT NOT NULL,
+            meeting_info TEXT NOT NULL DEFAULT '',
+            lead_name TEXT NOT NULL,
+            lead_contact TEXT NOT NULL,
+            project_links JSONB NOT NULL DEFAULT '[]'::jsonb,
+            image_url TEXT NOT NULL DEFAULT '',
+            accepting_members BOOLEAN NOT NULL DEFAULT TRUE,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+          );
         ''')
         # Earlier Lab Items-only installations need their two narrow checks
         # widened before a Projects & Capital Items record can be saved.
