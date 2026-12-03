@@ -129,7 +129,7 @@ After pushing to `main` and confirming the Vercel deployment status is **Ready**
   - Push to `main`, confirm Vercel deployment succeeds, and verify existing projects and treasury records load normally without any schema errors in Vercel **Logs**.
 
 ### Step 3.2: Wire 1-Click Combat Robotics Interest List API & UI
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Target Files:** `api/index.py`, `projects.py` (or `onboarding.py`), `web/scripts/dashboards.js`, `web/pages/project_dashboard.html`
 - **Task:**
   - Add endpoints:
