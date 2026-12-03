@@ -314,6 +314,24 @@ function setupProjects() {
     });
   }
 
+  function showProjectContact(project) {
+    let dialog = $('#projectContactDialog');
+    if (!dialog) {
+      dialog = document.createElement('dialog'); dialog.id = 'projectContactDialog'; document.body.append(dialog);
+    }
+    dialog.replaceChildren();
+    const content = node('section', '', 'project-contact-dialog');
+    content.append(node('h2', project.title), node('p', 'Project lead contact'), node('p', project.leadContact, 'project-contact-value'));
+    const intro = `Hi ${project.leadName}, I found ${project.title} in the ITR Active Projects directory and would like to learn more about getting involved.`;
+    const copy = node('button', 'Copy Intro Message', 'primary'); copy.type = 'button';
+    copy.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(intro); copy.textContent = 'Intro Message Copied'; }
+      catch { copy.textContent = 'Copy unavailable'; }
+    });
+    const close = node('button', 'Close'); close.type = 'button'; close.addEventListener('click', () => dialog.close());
+    const actions = node('div', '', 'actions'); actions.append(copy, close); content.append(node('p', intro, 'hint'), actions); dialog.append(content); dialog.showModal();
+  }
+
   function directoryProjectCard(project) {
     const card = node('article', '', 'dashboard-card active-project-card');
     const details = document.createElement('details');
@@ -337,6 +355,31 @@ function setupProjects() {
         link.href = projectLink.url; link.target = '_blank'; link.rel = 'noopener noreferrer'; links.append(link);
       });
       expanded.append(node('h3', 'Project links'), links);
+    }
+    if (project.sourceType === 'exec_curated') {
+      const contact = node('button', 'View Contact Info'); contact.type = 'button'; contact.addEventListener('click', () => showProjectContact(project));
+      expanded.append(contact);
+    } else {
+      const collaborate = node('button'); collaborate.type = 'button';
+      const requestStatus = project.collaborationRequestStatus;
+      if (!member) {
+        collaborate.textContent = 'Sign in to Request to Collaborate';
+        collaborate.addEventListener('click', () => $('#accountAuth').click());
+      } else if (requestStatus === 'pending') {
+        collaborate.textContent = 'Collaboration Request Pending'; collaborate.disabled = true;
+      } else if (requestStatus === 'approved') {
+        collaborate.textContent = 'Collaborator Access Approved'; collaborate.disabled = true;
+      } else {
+        collaborate.textContent = requestStatus === 'declined' ? 'Request to Collaborate Again' : 'Request to Collaborate';
+        collaborate.addEventListener('click', async () => {
+          collaborate.disabled = true;
+          try {
+            await request(`/api/active-projects/${project.id}/collaboration-requests`, 'POST', {});
+            activeProjectsLoaded = false; await loadActiveProjects();
+          } catch (error) { expanded.append(node('p', error.message, 'error')); collaborate.disabled = false; }
+        });
+      }
+      expanded.append(collaborate);
     }
     if (project.acceptingMembers === false) expanded.append(node('p', 'This project is not currently accepting new members.', 'hint'));
     if (activeProjectsCanManage) {
@@ -838,16 +881,34 @@ function setupProjects() {
   function collaboratorControls(project) {
     const section = node('section', '', 'project-discussion');
     section.append(node('h4', 'Co-editors'), node('p', 'Share this request with an existing member account.', 'hint'));
-    const current = node('div'), search = document.createElement('input'), results = node('div');
+    const current = node('div'), pending = node('div', '', 'collaboration-requests'), search = document.createElement('input'), results = node('div');
     search.type = 'search'; search.placeholder = 'Search member name or email'; search.maxLength = 254;
     const find = node('button', 'Find member'); find.type = 'button';
     const refresh = async () => {
-      const response = await request('/api/projects/' + encodeURIComponent(project.projectId) + '/collaborators'); current.replaceChildren();
+      const [response, requestResponse] = await Promise.all([
+        request('/api/projects/' + encodeURIComponent(project.projectId) + '/collaborators'),
+        request('/api/projects/' + encodeURIComponent(project.projectId) + '/collaboration-requests'),
+      ]); current.replaceChildren(); pending.replaceChildren();
       if (!response.collaborators.length) current.append(node('p', 'No co-editors yet.', 'hint'));
       response.collaborators.forEach((person) => { const row = node('p', `${person.name} · ${person.email}`); const revoke = node('button', 'Remove'); revoke.type = 'button'; revoke.addEventListener('click', async () => { if (confirm(`Remove ${person.name} as a co-editor?`)) { await request('/api/projects/' + encodeURIComponent(project.projectId) + '/collaborators/' + encodeURIComponent(person.id), 'DELETE'); await refresh(); } }); row.append(' ', revoke); current.append(row); });
+      const requests = (requestResponse.requests || []).filter((entry) => entry.status === 'pending');
+      pending.append(node('h4', 'Collaboration requests'));
+      if (!requests.length) pending.append(node('p', 'No pending collaboration requests.', 'hint'));
+      requests.forEach((entry) => {
+        const row = node('div', '', 'collaboration-request'); row.append(node('p', `${entry.name} · ${entry.email}`));
+        const approve = node('button', 'Approve', 'primary'); approve.type = 'button';
+        const decline = node('button', 'Decline'); decline.type = 'button';
+        const decide = async (decision) => {
+          approve.disabled = true; decline.disabled = true;
+          try { await request(`/api/projects/${encodeURIComponent(project.projectId)}/collaboration-requests/${encodeURIComponent(entry.userId)}`, 'POST', { decision }); await refresh(); }
+          catch (error) { row.append(node('p', error.message, 'error')); approve.disabled = false; decline.disabled = false; }
+        };
+        approve.addEventListener('click', () => decide('approved')); decline.addEventListener('click', () => decide('declined'));
+        row.append(approve, decline); pending.append(row);
+      });
     };
     find.addEventListener('click', async () => { const response = await request('/api/projects/' + encodeURIComponent(project.projectId) + '/collaborators/search?q=' + encodeURIComponent(search.value)); results.replaceChildren(); response.members.forEach((person) => { const add = node('button', `Add ${person.name}`); add.type = 'button'; add.addEventListener('click', async () => { await request('/api/projects/' + encodeURIComponent(project.projectId) + '/collaborators', 'POST', { userId: person.id }); results.replaceChildren(); search.value = ''; await refresh(); }); results.append(add); }); if (!response.members.length) results.append(node('p', 'No matching member accounts.', 'hint')); });
-    section.append(current, search, find, results); refresh().catch((error) => { current.replaceChildren(node('p', error.message, 'error')); }); return section;
+    section.append(pending, current, search, find, results); refresh().catch((error) => { current.replaceChildren(node('p', error.message, 'error')); }); return section;
   }
   function showProjectDetail(project) {
     selectedProject = project;
@@ -868,7 +929,8 @@ function setupProjects() {
     const edit = node('button', 'Edit project details');
     edit.type = 'button';
     edit.addEventListener('click', () => loadProject(project));
-    heading.append(headingText, edit);
+    heading.append(headingText);
+    if (project.collaborationRole !== 'officer') heading.append(edit);
     const summary = node('div', '', 'member-project-summary');
     summary.append(
       node('p', `Requested: ${money(project.estimate)}`),
@@ -909,8 +971,9 @@ function setupProjects() {
     else
       timelineEvent(timeline, 'Awaiting treasury review', 'A treasurer has not updated the review status yet.', null, true);
     detail.append(heading, summary, timelineHeading, timeline);
-    if (project.collaborationRole === 'owner') detail.append(collaboratorControls(project));
-    loadMemberActivity(project, timeline);
+    if (project.collaborationRole === 'owner' || project.collaborationRole === 'officer') detail.append(collaboratorControls(project));
+    if (project.collaborationRole !== 'officer') {
+      loadMemberActivity(project, timeline);
     const discussion = node('section', '', 'project-discussion');
     discussion.append(node('h4', 'Project messages'), node('p', 'Shared messages with Treasury and the President.', 'hint'));
     const comments = node('div', '', 'project-comments');
@@ -938,6 +1001,7 @@ function setupProjects() {
     detail.append(discussion);
     loadMemberComments(project, comments);
     markProjectRead(project, detail);
+    }
     if (project.lineItems?.length) {
       const purchases = node('section', '', 'member-purchase-list');
       purchases.append(node('h4', 'Purchase list'));
@@ -950,16 +1014,21 @@ function setupProjects() {
           : 'Not specified';
         const itemText = node('div');
         itemText.append(node('strong', item.name || `Purchase item ${index + 1}`), node('span', `Total: ${total}`, 'muted'));
-        const editItem = node('button', 'Edit item');
-        editItem.type = 'button';
-        editItem.addEventListener('click', () => loadProject(project, { itemIndex: index }));
-        itemRow.append(itemText, editItem);
+        itemRow.append(itemText);
+        if (project.collaborationRole !== 'officer') {
+          const editItem = node('button', 'Edit item');
+          editItem.type = 'button';
+          editItem.addEventListener('click', () => loadProject(project, { itemIndex: index }));
+          itemRow.append(editItem);
+        }
         purchases.append(itemRow);
       });
-      const addItem = node('button', 'Add item');
-      addItem.type = 'button';
-      addItem.addEventListener('click', () => loadProject(project, { addItem: true }));
-      purchases.append(addItem);
+      if (project.collaborationRole !== 'officer') {
+        const addItem = node('button', 'Add item');
+        addItem.type = 'button';
+        addItem.addEventListener('click', () => loadProject(project, { addItem: true }));
+        purchases.append(addItem);
+      }
       detail.append(purchases);
     }
   }
@@ -971,7 +1040,7 @@ function setupProjects() {
       const status = statusValue(project);
       card.append(
         node('h3', project.title),
-        node('span', project.collaborationRole === 'editor' ? 'Shared with you' : 'Project owner', 'muted'),
+        node('span', project.collaborationRole === 'editor' ? 'Shared with you' : (project.collaborationRole === 'officer' ? 'Officer access' : 'Project owner'), 'muted'),
         node('span', statusLabel(status), `project-status status-${status}`),
         node('strong', `Requested: ${money(project.estimate)}`),
         node('p', `Last update: ${displayDate(project.updatedAt)}`, 'muted'),

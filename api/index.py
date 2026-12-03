@@ -97,6 +97,16 @@ def setup():
           );
           CREATE INDEX IF NOT EXISTS itr_project_collaborators_active_user
             ON itr_project_collaborators(user_id, project_id) WHERE revoked_at IS NULL;
+          CREATE TABLE IF NOT EXISTS itr_project_collaboration_requests (
+            project_id TEXT NOT NULL REFERENCES itr_projects(id) ON DELETE CASCADE,
+            requester_id UUID NOT NULL REFERENCES itr_users(id) ON DELETE CASCADE,
+            status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'declined')),
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            decided_by UUID REFERENCES itr_users(id) ON DELETE SET NULL,
+            PRIMARY KEY (project_id, requester_id)
+          );
+          CREATE INDEX IF NOT EXISTS itr_project_collaboration_requests_pending
+            ON itr_project_collaboration_requests(project_id, created_at) WHERE status='pending';
           CREATE TABLE IF NOT EXISTS itr_project_activity (
             id TEXT PRIMARY KEY, project_id TEXT NOT NULL, event_type TEXT NOT NULL,
             actor_name TEXT NOT NULL, actor_role TEXT NOT NULL,
@@ -407,6 +417,10 @@ class ActiveProjectBody(BaseModel):
     projectLinks: list[dict] = []
     imageUrl: str = ''
     acceptingMembers: bool = True
+
+
+class CollaborationRequestDecisionBody(BaseModel):
+    decision: str
 
 
 class ApprovalBody(BaseModel):
@@ -1085,7 +1099,7 @@ def active_project_payload(row, include_contact=False):
     result = dict(id=row[0], sourceType=row[1], linkedProjectId=row[2] or '', title=row[3], summary=row[4],
                   meetingInfo=row[5], leadName=row[6], projectLinks=project_links, imageUrl=row[9],
                   acceptingMembers=row[10], category=row[11], createdAt=row[12].isoformat())
-    if include_contact:
+    if include_contact or row[1] == 'exec_curated':
         result['leadContact'] = row[7]
     return result
 
@@ -1123,10 +1137,19 @@ def project_approval_statuses(cur, project_id):
 
 @app.get('/api/active-projects')
 def get_active_projects(itr_session: str | None = Cookie(None)):
-    _member, roles = account_capabilities(itr_session or '')
+    member, roles = account_capabilities(itr_session or '')
     can_manage = bool(roles & {'officer', 'treasurer', 'president'})
     with ACCOUNTS.connection() as conn, conn.cursor() as cur:
         projects = [active_project_payload(row, can_manage) for row in active_project_rows(cur)]
+        if member:
+            linked_ids = [project['linkedProjectId'] for project in projects if project['sourceType'] == 'site_native']
+            if linked_ids:
+                cur.execute('''SELECT project_id,status FROM itr_project_collaboration_requests
+                               WHERE requester_id=%s AND project_id=ANY(%s)''', (member['id'], linked_ids))
+                statuses = dict(cur.fetchall())
+                for project in projects:
+                    if project['sourceType'] == 'site_native':
+                        project['collaborationRequestStatus'] = statuses.get(project['linkedProjectId'], '')
         result = {'projects': projects, 'canManage': can_manage}
         if can_manage:
             result['promotionCandidates'] = active_project_promotion_candidates(cur)
@@ -1205,6 +1228,91 @@ def delete_active_project(directory_id: int, itr_session: str | None = Cookie(No
         if not cur.fetchone():
             raise HTTPException(404, 'Directory project not found.')
     return {'deleted': True}
+
+
+@app.post('/api/active-projects/{directory_id}/collaboration-requests')
+def create_collaboration_request(directory_id: int, itr_session: str | None = Cookie(None)):
+    requester = user(itr_session)
+    with ACCOUNTS.connection() as conn, conn.cursor() as cur:
+        cur.execute('''SELECT linked_project_id,accepting_members FROM active_projects_directory
+                       WHERE id=%s AND source_type='site_native' FOR UPDATE''', (directory_id,))
+        row = cur.fetchone()
+        if not row:
+            raise HTTPException(404, 'Website project directory entry not found.')
+        project_id, accepting_members = row
+        if not accepting_members:
+            raise HTTPException(409, 'This project is not currently accepting new members.')
+        cur.execute('SELECT owner_id FROM itr_projects WHERE id=%s', (project_id,))
+        owner = cur.fetchone()
+        if not owner:
+            raise HTTPException(404, 'Website project not found.')
+        if str(owner[0]) == requester['id']:
+            raise HTTPException(400, 'You already lead this project.')
+        cur.execute('''SELECT 1 FROM itr_project_collaborators
+                       WHERE project_id=%s AND user_id=%s AND revoked_at IS NULL''', (project_id, requester['id']))
+        if cur.fetchone():
+            raise HTTPException(409, 'You already have collaborator access to this project.')
+        cur.execute('''INSERT INTO itr_project_collaboration_requests(project_id,requester_id,status,created_at,updated_at,decided_by)
+                       VALUES (%s,%s,'pending',now(),now(),NULL)
+                       ON CONFLICT(project_id,requester_id) DO UPDATE SET status='pending',updated_at=now(),decided_by=NULL
+                       RETURNING status,created_at''', (project_id, requester['id']))
+        status, created_at = cur.fetchone()
+        record_project_activity(cur, project_id, 'collaboration_requested', requester, 'member', {'name': requester['name']})
+    return {'status': status, 'requestedAt': created_at.isoformat()}
+
+
+def collaboration_request_manager(cur, project_id, token):
+    actor, roles = account_capabilities(token or '')
+    if not actor and 'officer' not in roles:
+        raise HTTPException(403, 'Project lead or Officer login required.')
+    cur.execute('SELECT owner_id FROM itr_projects WHERE id=%s', (project_id,))
+    row = cur.fetchone()
+    if not row:
+        raise HTTPException(404, 'Project not found.')
+    if actor and str(row[0]) == actor['id']:
+        return actor, 'member'
+    if 'officer' in roles:
+        return actor or {'id': None, 'name': 'Emergency administrator'}, 'officer'
+    raise HTTPException(403, 'Only the project lead or an Officer can manage collaboration requests.')
+
+
+@app.get('/api/projects/{project_id}/collaboration-requests')
+def collaboration_requests(project_id: str, itr_session: str | None = Cookie(None)):
+    with ACCOUNTS.connection() as conn, conn.cursor() as cur:
+        collaboration_request_manager(cur, project_id, itr_session)
+        cur.execute('''SELECT u.id,u.name,u.email,r.status,r.created_at,r.updated_at
+                       FROM itr_project_collaboration_requests r JOIN itr_users u ON u.id=r.requester_id
+                       WHERE r.project_id=%s ORDER BY CASE r.status WHEN 'pending' THEN 0 ELSE 1 END,r.updated_at DESC''', (project_id,))
+        requests = [dict(userId=str(row[0]), name=row[1], email=row[2], status=row[3],
+                         createdAt=row[4].isoformat(), updatedAt=row[5].isoformat()) for row in cur.fetchall()]
+    return {'requests': requests}
+
+
+@app.post('/api/projects/{project_id}/collaboration-requests/{requester_id}')
+def decide_collaboration_request(project_id: str, requester_id: str, body: CollaborationRequestDecisionBody,
+                                 itr_session: str | None = Cookie(None)):
+    decision = body.decision.strip().lower()
+    if decision not in {'approved', 'declined'}:
+        raise HTTPException(400, 'Choose approved or declined.')
+    with ACCOUNTS.connection() as conn, conn.cursor() as cur:
+        actor, actor_role = collaboration_request_manager(cur, project_id, itr_session)
+        cur.execute('''SELECT u.id,u.name,u.email FROM itr_project_collaboration_requests r
+                       JOIN itr_users u ON u.id=r.requester_id
+                       WHERE r.project_id=%s AND r.requester_id=%s AND r.status='pending' FOR UPDATE''',
+                    (project_id, requester_id))
+        target = cur.fetchone()
+        if not target:
+            raise HTTPException(404, 'Pending collaboration request not found.')
+        cur.execute('''UPDATE itr_project_collaboration_requests SET status=%s,updated_at=now(),decided_by=%s
+                       WHERE project_id=%s AND requester_id=%s''', (decision, actor.get('id'), project_id, requester_id))
+        if decision == 'approved':
+            cur.execute('''INSERT INTO itr_project_collaborators(project_id,user_id,role,granted_at,revoked_at)
+                           VALUES (%s,%s,'editor',now(),NULL)
+                           ON CONFLICT(project_id,user_id) DO UPDATE SET role='editor',granted_at=now(),revoked_at=NULL''',
+                        (project_id, requester_id))
+        record_project_activity(cur, project_id, f'collaboration_{decision}', actor, actor_role,
+                                {'name': target[1]})
+    return {'status': decision, 'collaborator': {'id': str(target[0]), 'name': target[1], 'email': target[2]}}
 
 
 def officer_assignment_rows(cur):
@@ -1885,8 +1993,10 @@ def documentation_check(body: DocumentationCheckBody, itr_session: str | None = 
 @app.get('/api/projects/mine')
 def my_projects(itr_session: str | None = Cookie(None)):
     owner = user(itr_session)
+    _, roles = account_capabilities(itr_session or '')
+    officer_access = 'officer' in roles
     with ACCOUNTS.connection() as conn, conn.cursor() as cur:
-        cur.execute('''SELECT p.id,p.project,COALESCE(t.record,'{}'::jsonb),review_comment.body,review_comment.created_at,external_comment.created_at,project_read.read_at
+        cur.execute('''SELECT p.id,p.project,COALESCE(t.record,'{}'::jsonb),review_comment.body,review_comment.created_at,external_comment.created_at,project_read.read_at,collaborator.user_id
                        FROM itr_projects p LEFT JOIN itr_treasury_records t ON t.project_id=p.id
                        LEFT JOIN LATERAL (
                          SELECT body,created_at FROM itr_project_comments
@@ -1898,9 +2008,10 @@ def my_projects(itr_session: str | None = Cookie(None)):
                        ) external_comment ON true
                        LEFT JOIN itr_project_reads project_read ON project_read.project_id=p.id AND project_read.owner_id=%s
                        LEFT JOIN itr_project_collaborators collaborator ON collaborator.project_id=p.id AND collaborator.user_id=%s AND collaborator.revoked_at IS NULL
-                       WHERE p.owner_id=%s OR collaborator.user_id IS NOT NULL ORDER BY p.updated_at DESC''', (owner['id'], owner['id'], owner['id']))
+                       WHERE p.owner_id=%s OR collaborator.user_id IS NOT NULL OR %s ORDER BY p.updated_at DESC''',
+                    (owner['id'], owner['id'], owner['id'], officer_access))
         rows = []
-        for project_id, project, record, review_comment, _review_comment_at, external_comment_at, read_at in cur.fetchall():
+        for project_id, project, record, review_comment, _review_comment_at, external_comment_at, read_at, collaborator_id in cur.fetchall():
             approvals = project_approvals(cur, project_id, project, record)
             history = record.get('history', []) if isinstance(record, dict) else []
             latest = history[-1] if history and isinstance(history[-1], dict) else {}
@@ -1918,7 +2029,9 @@ def my_projects(itr_session: str | None = Cookie(None)):
             if external_comment_at:
                 external_updates.append(external_comment_at.isoformat())
             latest_external_update = max((stamp for stamp in external_updates if isinstance(stamp, str)), default='')
-            rows.append(dict(projectId=project_id, **project, collaborationRole='owner' if project.get('owner', {}).get('id') == owner['id'] else 'editor', treasury=treasury,
+            collaboration_role = ('owner' if project.get('owner', {}).get('id') == owner['id']
+                                  else ('editor' if collaborator_id else 'officer'))
+            rows.append(dict(projectId=project_id, **project, collaborationRole=collaboration_role, treasury=treasury,
                              approvals=approvals,
                              hasUnreadChanges=bool(latest_external_update and (not read_at or read_at.isoformat() < latest_external_update))))
     return {'projects': rows}
