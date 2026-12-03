@@ -154,6 +154,7 @@ function setupProjects() {
       candidate.tabIndex = selected ? 0 : -1;
       $('#' + candidate.getAttribute('aria-controls')).hidden = !selected;
     });
+    if (tab.id === 'activeProjectsTab') loadActiveProjects();
   }
 
   projectTabs.forEach((tab, index) => {
@@ -184,6 +185,10 @@ function setupProjects() {
   let guideStep = 'intent';
   let combatInterest = null;
   let combatInterestCanViewRoster = false;
+  let activeProjects = [];
+  let activeProjectsLoaded = false;
+  let activeProjectsCanManage = false;
+  let activeProjectCandidates = [];
   const guideAnswers = { mode: '', format: '', scale: '', parts_source: '', needs_lab: '', funding: '' };
   const suggestionState = new WeakMap();
   const vendorSuggestionState = new WeakMap();
@@ -285,6 +290,141 @@ function setupProjects() {
       combatInterest = await request('/api/combat-robotics/interest');
       renderCombatInterest(host, combatInterest);
     } catch (error) { host.replaceChildren(node('p', error.message, 'error')); }
+  }
+
+  function directoryField(label, value = '', multiline = false, required = false) {
+    const field = node('label', label, 'field');
+    const control = multiline ? document.createElement('textarea') : document.createElement('input');
+    control.value = value || ''; control.required = required;
+    if (multiline) control.rows = 3;
+    field.append(control);
+    return [field, control];
+  }
+
+  function directoryLinksText(links) {
+    return (links || []).map((link) => `${link.label} | ${link.url}`).join('\n');
+  }
+
+  function parseDirectoryLinks(value) {
+    if (!value.trim()) return [];
+    return value.split('\n').filter((line) => line.trim()).map((line) => {
+      const separator = line.indexOf('|');
+      if (separator < 1) throw new Error('Use “Label | https://link” for each project link.');
+      return { label: line.slice(0, separator).trim(), url: line.slice(separator + 1).trim() };
+    });
+  }
+
+  function directoryProjectCard(project) {
+    const card = node('article', '', 'dashboard-card active-project-card');
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    const heading = node('div', '', 'active-project-card-heading');
+    const title = node('h2', project.title);
+    const badge = node('span', project.sourceType === 'site_native' ? 'Website Project' : 'Club Team', 'active-project-badge');
+    heading.append(title, badge); summary.append(heading, node('p', project.summary, 'active-project-summary'));
+    const facts = node('div', '', 'active-project-facts');
+    facts.append(node('p', project.meetingInfo || 'Meeting details coming soon.'), node('p', `Lead: ${project.leadName}`));
+    summary.append(facts); details.append(summary);
+    const expanded = node('div', '', 'active-project-expanded');
+    if (project.imageUrl) {
+      const image = document.createElement('img'); image.src = project.imageUrl; image.alt = `${project.title} project cover`; image.loading = 'lazy';
+      expanded.append(image);
+    }
+    if (project.projectLinks?.length) {
+      const links = node('div', '', 'active-project-links');
+      project.projectLinks.forEach((projectLink) => {
+        const link = node('a', projectLink.label, 'button');
+        link.href = projectLink.url; link.target = '_blank'; link.rel = 'noopener noreferrer'; links.append(link);
+      });
+      expanded.append(node('h3', 'Project links'), links);
+    }
+    if (project.acceptingMembers === false) expanded.append(node('p', 'This project is not currently accepting new members.', 'hint'));
+    if (activeProjectsCanManage) {
+      const actions = node('div', '', 'actions active-project-manager-actions');
+      const edit = node('button', 'Edit'); edit.type = 'button'; edit.addEventListener('click', () => renderActiveProjectEditor(project));
+      const remove = node('button', 'Delete'); remove.type = 'button';
+      remove.addEventListener('click', async () => {
+        if (!window.confirm(`Delete “${project.title}” from Active Projects?`)) return;
+        try { await request(`/api/active-projects/${project.id}`, 'DELETE'); activeProjectsLoaded = false; await loadActiveProjects(); }
+        catch (error) { expanded.append(node('p', error.message, 'error')); }
+      });
+      actions.append(edit, remove); expanded.append(actions);
+    }
+    details.append(expanded); card.append(details); return card;
+  }
+
+  function renderActiveProjectEditor(project = null) {
+    const host = $('#activeProjectsDirectory');
+    const editor = node('section', '', 'dashboard-card active-project-editor');
+    editor.append(node('h2', project ? `Edit ${project.title}` : 'Add Club Team'));
+    const form = document.createElement('form'); form.className = 'dashboard-form active-project-form';
+    const grid = node('div', '', 'inventory-form-grid');
+    const [titleField, title] = directoryField('Project name *', project?.title, false, true);
+    const [summaryField, summary] = directoryField('One-sentence summary *', project?.summary, true, true);
+    const [meetingField, meeting] = directoryField('Meeting time / location', project?.meetingInfo, false);
+    const [leadField, lead] = directoryField('Lead name *', project?.leadName, false, true);
+    const [contactField, contact] = directoryField('Lead Discord / email *', project?.leadContact, false, true);
+    const [linksField, links] = directoryField('Project links (one per line: Label | https://link)', directoryLinksText(project?.projectLinks), true);
+    const [imageField, image] = directoryField('Optional cover image URL or site path', project?.imageUrl, false);
+    const acceptingField = node('label', 'Accepting new members', 'field'); const accepting = document.createElement('input'); accepting.type = 'checkbox'; accepting.checked = project?.acceptingMembers !== false; acceptingField.append(accepting);
+    summaryField.classList.add('full-field'); linksField.classList.add('full-field');
+    grid.append(titleField, summaryField, meetingField, leadField, contactField, linksField, imageField, acceptingField); form.append(grid);
+    const feedback = node('p', '', 'error'); feedback.setAttribute('role', 'alert');
+    const actions = node('div', '', 'actions'); const save = node('button', project ? 'Save Directory Project' : 'Add Club Team', 'primary'); save.type = 'submit';
+    const cancel = node('button', 'Cancel'); cancel.type = 'button'; cancel.addEventListener('click', renderActiveProjects);
+    actions.append(save, cancel); form.append(feedback, actions);
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault(); feedback.textContent = ''; save.disabled = true;
+      try {
+        const body = { sourceType: project?.sourceType || 'exec_curated', title: title.value, summary: summary.value,
+          meetingInfo: meeting.value, leadName: lead.value, leadContact: contact.value, projectLinks: parseDirectoryLinks(links.value),
+          imageUrl: image.value, acceptingMembers: accepting.checked };
+        await request(project ? `/api/active-projects/${project.id}` : '/api/active-projects', project ? 'PUT' : 'POST', body);
+        activeProjectsLoaded = false; await loadActiveProjects();
+      } catch (error) { feedback.textContent = error.message; save.disabled = false; }
+    });
+    editor.append(form); host.replaceChildren(editor);
+  }
+
+  function renderActiveProjects() {
+    const host = $('#activeProjectsDirectory'); host.replaceChildren();
+    const heading = node('section', '', 'dashboard-card active-projects-intro');
+    heading.append(node('h2', 'Active Projects'), node('p', 'Explore ITR club teams and approved website projects. Open a project for meeting details and links.'));
+    host.append(heading);
+    if (activeProjectsCanManage) {
+      const controls = document.createElement('details'); controls.className = 'dashboard-card active-project-controls';
+      controls.append(node('summary', 'Exec Controls'));
+      const controlsBody = node('div', '', 'active-project-controls-body');
+      const add = node('button', 'Add Club Team', 'primary'); add.type = 'button'; add.addEventListener('click', () => renderActiveProjectEditor()); controlsBody.append(add);
+      if (activeProjectCandidates.length) {
+        const promote = node('div', '', 'active-project-promote');
+        promote.append(node('h3', 'Promote approved website project'));
+        const select = document.createElement('select');
+        activeProjectCandidates.forEach((candidate) => select.append(new Option(candidate.title, candidate.projectId)));
+        const button = node('button', 'Promote to Active Projects'); button.type = 'button';
+        button.addEventListener('click', async () => {
+          button.disabled = true;
+          try { await request('/api/active-projects', 'POST', { sourceType: 'site_native', linkedProjectId: select.value }); activeProjectsLoaded = false; await loadActiveProjects(); }
+          catch (error) { promote.append(node('p', error.message, 'error')); button.disabled = false; }
+        });
+        promote.append(select, button); controlsBody.append(promote);
+      } else controlsBody.append(node('p', 'No approved website projects are waiting to be promoted.', 'hint'));
+      controls.append(controlsBody); host.append(controls);
+    }
+    const list = node('div', '', 'active-project-list');
+    if (activeProjects.length) activeProjects.forEach((project) => list.append(directoryProjectCard(project)));
+    else list.append(node('p', 'No active projects have been listed yet.', 'dashboard-card hint'));
+    host.append(list);
+  }
+
+  async function loadActiveProjects() {
+    if (activeProjectsLoaded) return;
+    const host = $('#activeProjectsDirectory'); host.replaceChildren(node('article', 'Loading Active Projects…', 'dashboard-card hint'));
+    try {
+      const data = await request('/api/active-projects');
+      activeProjects = data.projects || []; activeProjectsCanManage = Boolean(data.canManage);
+      activeProjectCandidates = data.promotionCandidates || []; activeProjectsLoaded = true; renderActiveProjects();
+    } catch (error) { host.replaceChildren(node('article', error.message, 'dashboard-card error')); }
   }
 
   function renderActionPlan() {
@@ -599,6 +739,9 @@ function setupProjects() {
     member = state.member ? state.user : null;
     combatInterestCanViewRoster = Boolean(state.officer || state.treasurer || state.president);
     combatInterest = null;
+    activeProjectsLoaded = false;
+    activeProjectsCanManage = false;
+    activeProjectCandidates = [];
     $('#accountAccess').textContent = member
       ? `${member.name} · ${member.email}`
       : 'Member login required';

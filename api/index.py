@@ -53,7 +53,7 @@ STATIC_FILES = {path.name: path for path in WEB_ROOT.rglob('*') if path.is_file(
 async def vercel_api_prefix(request, call_next):
     """Vercel may mount api/index.py at /api and strip that path segment."""
     path = request.scope['path']
-    roots = ('/session', '/login', '/account', '/logout', '/projects', '/treasury', '/officers', '/leadership-handoffs', '/budget', '/lab', '/inventory', '/shelves', '/reports', '/location-labels', '/admin', '/combat-robotics')
+    roots = ('/session', '/login', '/account', '/logout', '/projects', '/treasury', '/officers', '/leadership-handoffs', '/budget', '/lab', '/inventory', '/shelves', '/reports', '/location-labels', '/admin', '/combat-robotics', '/active-projects')
     if not path.startswith('/api/') and path in roots or (not path.startswith('/api/') and path.startswith(tuple(root + '/' for root in roots))):
         request.scope['path'] = '/api' + path
     return await call_next(request)
@@ -388,6 +388,19 @@ class LeadershipHandoffBody(BaseModel):
 
 class CombatRoboticsInterestBody(BaseModel):
     experienceLevel: str = 'beginner'
+
+
+class ActiveProjectBody(BaseModel):
+    sourceType: str = 'exec_curated'
+    linkedProjectId: str = ''
+    title: str = ''
+    summary: str = ''
+    meetingInfo: str = ''
+    leadName: str = ''
+    leadContact: str = ''
+    projectLinks: list[dict] = []
+    imageUrl: str = ''
+    acceptingMembers: bool = True
 
 
 class ApprovalBody(BaseModel):
@@ -1013,6 +1026,175 @@ def save_combat_robotics_interest(body: CombatRoboticsInterestBody, itr_session:
                     (member['email'].lower(), member['name'], experience_level))
     _, roles = account_capabilities(itr_session or '')
     return combat_robotics_interest_payload(member, roles)
+
+
+def active_project_links(value):
+    if not isinstance(value, list) or len(value) > 20:
+        raise ValueError('A directory project can have at most 20 links.')
+    links = []
+    for raw in value:
+        if not isinstance(raw, dict):
+            raise ValueError('Invalid project link.')
+        label = clean_text(raw.get('label', ''), 'Project link label', 200)
+        url = clean_text(raw.get('url', ''), 'Project link', 2000)
+        parsed = urlparse(url)
+        if not label or not url or parsed.scheme not in {'http', 'https'} or not parsed.hostname:
+            raise ValueError('Project links need a label and a valid http:// or https:// URL.')
+        links.append({'label': label, 'url': url})
+    return links
+
+
+def active_project_image_url(value):
+    image_url = clean_text(value, 'Project image URL', 2000)
+    if not image_url:
+        return ''
+    parsed = urlparse(image_url)
+    if not (image_url.startswith('/') or (parsed.scheme in {'http', 'https'} and parsed.hostname)):
+        raise ValueError('Project image URL must be an absolute http(s) URL or a site path.')
+    return image_url
+
+
+def active_project_values(body):
+    values = {
+        'title': clean_text(body.title, 'Project title', 500),
+        'summary': clean_text(body.summary, 'Project summary', 2000),
+        'meeting_info': clean_text(body.meetingInfo, 'Meeting information', 1000),
+        'lead_name': clean_text(body.leadName, 'Project lead', 500),
+        'lead_contact': clean_text(body.leadContact, 'Lead contact', 500),
+        'project_links': active_project_links(body.projectLinks),
+        'image_url': active_project_image_url(body.imageUrl),
+        'accepting_members': bool(body.acceptingMembers),
+    }
+    if not values['title'] or not values['summary'] or not values['lead_name'] or not values['lead_contact']:
+        raise ValueError('Title, summary, lead name, and lead contact are required.')
+    return values
+
+
+def active_project_payload(row, include_contact=False):
+    project_links = row[8] if isinstance(row[8], list) else json.loads(row[8] or '[]')
+    result = dict(id=row[0], sourceType=row[1], linkedProjectId=row[2] or '', title=row[3], summary=row[4],
+                  meetingInfo=row[5], leadName=row[6], projectLinks=project_links, imageUrl=row[9],
+                  acceptingMembers=row[10], createdAt=row[11].isoformat())
+    if include_contact:
+        result['leadContact'] = row[7]
+    return result
+
+
+def active_project_rows(cur):
+    cur.execute('''SELECT id,source_type,linked_project_id,title,summary,meeting_info,lead_name,lead_contact,
+                          project_links,image_url,accepting_members,created_at
+                   FROM active_projects_directory ORDER BY created_at DESC,id DESC''')
+    return cur.fetchall()
+
+
+def active_project_promotion_candidates(cur):
+    cur.execute('''SELECT p.id,p.project,COALESCE(t.record,'{}'::jsonb)
+                   FROM itr_projects p LEFT JOIN itr_treasury_records t ON t.project_id=p.id
+                   WHERE NOT EXISTS (SELECT 1 FROM active_projects_directory d
+                                     WHERE d.linked_project_id=p.id)
+                   ORDER BY p.updated_at DESC''')
+    candidates = []
+    for project_id, project, treasury_record in cur.fetchall():
+        if not approval_summary(project, treasury_record, {
+                role: dict(status=status) for role, status in project_approval_statuses(cur, project_id).items()
+        })['fullyApproved']:
+            continue
+        candidates.append(dict(projectId=project_id, title=project.get('title', ''),
+                               summary=project.get('description', ''), leadName=project.get('lead', ''),
+                               leadContact=project.get('contact', ''),
+                               projectLinks=project.get('documentationLinks', [])))
+    return candidates
+
+
+def project_approval_statuses(cur, project_id):
+    cur.execute('SELECT role,status FROM itr_project_approvals WHERE project_id=%s', (project_id,))
+    return dict(cur.fetchall())
+
+
+@app.get('/api/active-projects')
+def get_active_projects(itr_session: str | None = Cookie(None)):
+    _member, roles = account_capabilities(itr_session or '')
+    can_manage = bool(roles & {'officer', 'treasurer', 'president'})
+    with ACCOUNTS.connection() as conn, conn.cursor() as cur:
+        projects = [active_project_payload(row, can_manage) for row in active_project_rows(cur)]
+        result = {'projects': projects, 'canManage': can_manage}
+        if can_manage:
+            result['promotionCandidates'] = active_project_promotion_candidates(cur)
+    return result
+
+
+@app.post('/api/active-projects')
+def create_active_project(body: ActiveProjectBody, itr_session: str | None = Cookie(None)):
+    officer(itr_session)
+    source_type = body.sourceType.strip()
+    if source_type not in {'exec_curated', 'site_native'}:
+        raise HTTPException(400, 'Choose a valid project source.')
+    with ACCOUNTS.connection() as conn, conn.cursor() as cur:
+        if source_type == 'site_native':
+            project_id = clean_text(body.linkedProjectId, 'Website project ID', 100)
+            cur.execute('''SELECT p.project,COALESCE(t.record,'{}'::jsonb)
+                           FROM itr_projects p LEFT JOIN itr_treasury_records t ON t.project_id=p.id
+                           WHERE p.id=%s FOR UPDATE''', (project_id,))
+            row = cur.fetchone()
+            if not row:
+                raise HTTPException(404, 'Website project not found.')
+            project, treasury_record = row
+            approvals = {role: dict(status=status) for role, status in project_approval_statuses(cur, project_id).items()}
+            if not approval_summary(project, treasury_record, approvals)['fullyApproved']:
+                raise HTTPException(409, 'Only fully approved website projects can be promoted.')
+            cur.execute('SELECT 1 FROM active_projects_directory WHERE linked_project_id=%s', (project_id,))
+            if cur.fetchone():
+                raise HTTPException(409, 'This website project is already in the directory.')
+            values = dict(title=project.get('title', ''), summary=project.get('description', ''), meeting_info='',
+                          lead_name=project.get('lead', ''), lead_contact=project.get('contact', ''),
+                          project_links=project.get('documentationLinks', []), image_url='', accepting_members=True)
+        else:
+            try:
+                values = active_project_values(body)
+            except ValueError as error:
+                raise HTTPException(400, str(error))
+            project_id = None
+        cur.execute('''INSERT INTO active_projects_directory
+                       (source_type,linked_project_id,title,summary,meeting_info,lead_name,lead_contact,project_links,image_url,accepting_members)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                       RETURNING id,source_type,linked_project_id,title,summary,meeting_info,lead_name,lead_contact,
+                                 project_links,image_url,accepting_members,created_at''',
+                    (source_type, project_id, values['title'], values['summary'], values['meeting_info'],
+                     values['lead_name'], values['lead_contact'], json.dumps(values['project_links']),
+                     values['image_url'], values['accepting_members']))
+        return {'project': active_project_payload(cur.fetchone(), True)}
+
+
+@app.put('/api/active-projects/{directory_id}')
+def update_active_project(directory_id: int, body: ActiveProjectBody, itr_session: str | None = Cookie(None)):
+    officer(itr_session)
+    try:
+        values = active_project_values(body)
+    except ValueError as error:
+        raise HTTPException(400, str(error))
+    with ACCOUNTS.connection() as conn, conn.cursor() as cur:
+        cur.execute('''UPDATE active_projects_directory SET title=%s,summary=%s,meeting_info=%s,lead_name=%s,
+                       lead_contact=%s,project_links=%s,image_url=%s,accepting_members=%s
+                       WHERE id=%s
+                       RETURNING id,source_type,linked_project_id,title,summary,meeting_info,lead_name,lead_contact,
+                                 project_links,image_url,accepting_members,created_at''',
+                    (values['title'], values['summary'], values['meeting_info'], values['lead_name'],
+                     values['lead_contact'], json.dumps(values['project_links']), values['image_url'],
+                     values['accepting_members'], directory_id))
+        row = cur.fetchone()
+    if not row:
+        raise HTTPException(404, 'Directory project not found.')
+    return {'project': active_project_payload(row, True)}
+
+
+@app.delete('/api/active-projects/{directory_id}')
+def delete_active_project(directory_id: int, itr_session: str | None = Cookie(None)):
+    officer(itr_session)
+    with ACCOUNTS.connection() as conn, conn.cursor() as cur:
+        cur.execute('DELETE FROM active_projects_directory WHERE id=%s RETURNING id', (directory_id,))
+        if not cur.fetchone():
+            raise HTTPException(404, 'Directory project not found.')
+    return {'deleted': True}
 
 
 def officer_assignment_rows(cur):
