@@ -53,7 +53,7 @@ STATIC_FILES = {path.name: path for path in WEB_ROOT.rglob('*') if path.is_file(
 async def vercel_api_prefix(request, call_next):
     """Vercel may mount api/index.py at /api and strip that path segment."""
     path = request.scope['path']
-    roots = ('/session', '/login', '/account', '/logout', '/projects', '/treasury', '/officers', '/leadership-handoffs', '/budget', '/lab', '/inventory', '/shelves', '/reports', '/location-labels', '/admin')
+    roots = ('/session', '/login', '/account', '/logout', '/projects', '/treasury', '/officers', '/leadership-handoffs', '/budget', '/lab', '/inventory', '/shelves', '/reports', '/location-labels', '/admin', '/combat-robotics')
     if not path.startswith('/api/') and path in roots or (not path.startswith('/api/') and path.startswith(tuple(root + '/' for root in roots))):
         request.scope['path'] = '/api' + path
     return await call_next(request)
@@ -384,6 +384,10 @@ class LeadershipHandoffBody(BaseModel):
     email: str
     reason: str
     confirmed: bool = False
+
+
+class CombatRoboticsInterestBody(BaseModel):
+    experienceLevel: str = 'beginner'
 
 
 class ApprovalBody(BaseModel):
@@ -959,6 +963,56 @@ def check_documentation_link(value):
 def session(itr_session: str | None = Cookie(None)):
     value, roles = account_capabilities(itr_session or '')
     return session_payload(value, roles)
+
+
+COMBAT_ROBOTICS_EXPERIENCE_LEVELS = {'beginner', 'cad_3d_printing', 'experienced'}
+
+
+def combat_robotics_interest_payload(member, roles):
+    with ACCOUNTS.connection() as conn, conn.cursor() as cur:
+        cur.execute('SELECT COUNT(*) FROM combat_robotics_interest')
+        total = cur.fetchone()[0]
+        signed_up = False
+        row = None
+        if member:
+            cur.execute('''SELECT experience_level,created_at FROM combat_robotics_interest
+                           WHERE member_email=%s''', (member['email'].lower(),))
+            row = cur.fetchone()
+            signed_up = bool(row)
+        result = {'signedUp': signed_up, 'total': total}
+        if row:
+            result['interest'] = {'experienceLevel': row[0], 'createdAt': row[1].isoformat()}
+        if roles & {'officer', 'treasurer', 'president'}:
+            cur.execute('''SELECT member_name,member_email,experience_level,created_at
+                           FROM combat_robotics_interest
+                           ORDER BY lower(member_name),lower(member_email)''')
+            result['members'] = [dict(name=item[0], email=item[1], experienceLevel=item[2], createdAt=item[3].isoformat())
+                                 for item in cur.fetchall()]
+    return result
+
+
+@app.get('/api/combat-robotics/interest')
+def get_combat_robotics_interest(itr_session: str | None = Cookie(None)):
+    member, roles = account_capabilities(itr_session or '')
+    if not member and not roles & {'officer', 'treasurer', 'president'}:
+        raise HTTPException(401, 'Member login required.')
+    return combat_robotics_interest_payload(member, roles)
+
+
+@app.post('/api/combat-robotics/interest')
+def save_combat_robotics_interest(body: CombatRoboticsInterestBody, itr_session: str | None = Cookie(None)):
+    member = user(itr_session)
+    experience_level = body.experienceLevel.strip().lower()
+    if experience_level not in COMBAT_ROBOTICS_EXPERIENCE_LEVELS:
+        raise HTTPException(400, 'Choose a valid Combat Robotics experience level.')
+    with ACCOUNTS.connection() as conn, conn.cursor() as cur:
+        cur.execute('''INSERT INTO combat_robotics_interest(member_email,member_name,experience_level)
+                       VALUES (%s,%s,%s)
+                       ON CONFLICT (member_email) DO UPDATE
+                         SET member_name=EXCLUDED.member_name,experience_level=EXCLUDED.experience_level''',
+                    (member['email'].lower(), member['name'], experience_level))
+    _, roles = account_capabilities(itr_session or '')
+    return combat_robotics_interest_payload(member, roles)
 
 
 def officer_assignment_rows(cur):

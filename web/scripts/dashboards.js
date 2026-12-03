@@ -182,6 +182,8 @@ function setupProjects() {
   let guideExpanded = false;
   let guideFormRevealed = false;
   let guideStep = 'intent';
+  let combatInterest = null;
+  let combatInterestCanViewRoster = false;
   const guideAnswers = { mode: '', format: '', scale: '', parts_source: '', needs_lab: '', funding: '' };
   const suggestionState = new WeakMap();
   const vendorSuggestionState = new WeakMap();
@@ -229,6 +231,62 @@ function setupProjects() {
     return link;
   }
 
+  function combatExperienceLabel(value) {
+    return ({ beginner: 'Beginner', cad_3d_printing: 'CAD / 3D printing', experienced: 'Experienced' })[value] || value;
+  }
+
+  function combatInterestCsv(members) {
+    const cell = (value) => `"${String(value).replaceAll('"', '""')}"`;
+    return [['Name', 'Email', 'Experience level', 'Signed up']]
+      .concat(members.map((entry) => [entry.name, entry.email, combatExperienceLabel(entry.experienceLevel), entry.createdAt]))
+      .map((row) => row.map(cell).join(',')).join('\n');
+  }
+
+  function renderCombatInterest(host, data) {
+    host.replaceChildren();
+    const status = node('p', data.signedUp ? "You're on the list!" : `${data.total} member${data.total === 1 ? '' : 's'} interested so far.`, data.signedUp ? 'project-guide-interest-status' : 'hint');
+    host.append(status);
+    const experience = document.createElement('select');
+    experience.setAttribute('aria-label', 'Combat Robotics experience level');
+    [['beginner', 'Beginner'], ['cad_3d_printing', 'CAD / 3D printing'], ['experienced', 'Experienced']].forEach(([value, label]) => experience.append(new Option(label, value)));
+    experience.value = data.interest?.experienceLevel || 'beginner';
+    const join = node('button', data.signedUp ? 'Update Combat Robotics Interest' : 'Join Combat Robotics Interest List', 'primary');
+    join.type = 'button';
+    join.addEventListener('click', async () => {
+      join.disabled = true;
+      try {
+        combatInterest = await request('/api/combat-robotics/interest', 'POST', { experienceLevel: experience.value });
+        renderCombatInterest(host, combatInterest);
+      } catch (error) {
+        host.append(node('p', error.message, 'error'));
+        join.disabled = false;
+      }
+    });
+    const actions = node('div', '', 'project-guide-actions');
+    actions.append(experience, join); host.append(actions);
+    if (!combatInterestCanViewRoster) return;
+    const members = data.members || [];
+    const roster = document.createElement('details');
+    roster.className = 'project-guide-interest-roster';
+    roster.append(node('summary', `Interest roster (${members.length})`));
+    const csv = document.createElement('textarea');
+    csv.readOnly = true; csv.rows = Math.min(Math.max(members.length + 2, 3), 12); csv.value = combatInterestCsv(members);
+    const copy = node('button', 'Copy roster CSV'); copy.type = 'button';
+    copy.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(csv.value); copy.textContent = 'Copied roster CSV'; }
+      catch { csv.select(); document.execCommand('copy'); copy.textContent = 'Copied roster CSV'; }
+    });
+    roster.append(csv, copy); host.append(roster);
+  }
+
+  async function loadCombatInterest(host) {
+    host.replaceChildren(node('p', 'Loading Combat Robotics interest…', 'hint'));
+    try {
+      combatInterest = await request('/api/combat-robotics/interest');
+      renderCombatInterest(host, combatInterest);
+    } catch (error) { host.replaceChildren(node('p', error.message, 'error')); }
+  }
+
   function renderActionPlan() {
     const flow = $('#projectGuideFlow');
     const plan = node('section', '', 'project-guide-action-plan');
@@ -267,7 +325,9 @@ function setupProjects() {
       module.append(browse); advice.append(module);
     } else if (guideAnswers.format === 'combat') {
       const module = node('section', '', 'project-guide-module');
-      module.append(node('h4', '1 lb Combat Robotics'), node('p', 'Combat Robotics uses accessible 1 lb competition formats and starter templates. ITR filament and Kaplan Idea Shop 3D printing are free to use, and this path does not require a formal budget proposal.'), node('p', 'Combat Robotics interest sign-up will be available here in the next guide update.', 'hint'));
+      const interest = node('section', '', 'project-guide-interest');
+      module.append(node('h4', '1 lb Combat Robotics'), node('p', 'Combat Robotics uses accessible 1 lb competition formats and starter templates. ITR filament and Kaplan Idea Shop 3D printing are free to use, and this path does not require a formal budget proposal.'), interest);
+      loadCombatInterest(interest);
       advice.append(module);
     } else if (guideAnswers.funding === 'club') {
       const module = node('section', '', 'project-guide-module');
@@ -537,6 +597,8 @@ function setupProjects() {
   }
   function applyMember(state) {
     member = state.member ? state.user : null;
+    combatInterestCanViewRoster = Boolean(state.officer || state.treasurer || state.president);
+    combatInterest = null;
     $('#accountAccess').textContent = member
       ? `${member.name} · ${member.email}`
       : 'Member login required';
