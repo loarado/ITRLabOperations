@@ -205,6 +205,10 @@ function setupProjects() {
     $('#jumpToProjectForm').hidden = !noProjects;
   }
 
+  function updateVisitorProjectWelcome() {
+    $('#visitorProjectWelcome').hidden = !!member;
+  }
+
   function money(estimate = {}) {
     return `${estimate.currency || ''} ${estimate.amount || 'Not specified'}`.trim();
   }
@@ -335,7 +339,8 @@ function setupProjects() {
     $('#changePassword').hidden = !member;
     form.querySelector('[type=submit]').disabled = !member;
     $('#submitProjectRequest').disabled = !member;
-    $('#projectVisitorNotice').hidden = !!member;
+    $('#projectVisitorNotice').hidden = true;
+    updateVisitorProjectWelcome();
     if (!member) {
       projects = [];
       projectsLoaded = false;
@@ -343,7 +348,7 @@ function setupProjects() {
       $('#myProjectsCard').hidden = true;
       setProjectLoading(false);
       updateProjectGuide();
-      setEditorVisible(true);
+      setEditorVisible(false);
       return;
     }
     if (!$('#project-lead').value.trim()) $('#project-lead').value = member.name;
@@ -978,6 +983,7 @@ function setupProjects() {
     updateProjectGuide();
     setEditorVisible(true, true);
   });
+  $('#visitorPreviewProjectForm').addEventListener('click', () => setEditorVisible(true, true));
   $('#newProject').addEventListener('click', () => {
     if (editingProjectId && !confirm('Leave this project without saving the edits? Your saved project will not change.')) return;
     if (editingProjectId) {
@@ -1037,10 +1043,26 @@ function setupProjects() {
     finally { submit.disabled = false; }
   });
   let signup = false;
+  function setAccountMode(createAccount) {
+    signup = createAccount;
+    $('#accountTitle').textContent = signup ? 'Create member account' : 'Sign in';
+    $('#accountNameField').hidden = !signup;
+    $('#accountName').required = signup;
+    $('#accountMode').textContent = signup ? 'Use existing account' : 'Create account';
+    $('#accountForm').querySelector('[type=submit]').textContent = signup ? 'Create account' : 'Sign in';
+    $('#accountError').textContent = '';
+  }
+  function openAccountDialog(createAccount) {
+    setAccountMode(createAccount);
+    $('#accountDialog').showModal();
+    (createAccount ? $('#accountName') : $('#accountEmail')).focus();
+  }
   $('#accountAuth').addEventListener('click', async () => {
     if (member) { await request('/api/logout', 'POST', {}); await session(); return; }
-    $('#accountDialog').showModal();
+    openAccountDialog(false);
   });
+  $('#visitorCreateAccount').addEventListener('click', () => openAccountDialog(true));
+  $('#visitorSignIn').addEventListener('click', () => openAccountDialog(false));
   $('#cancelAccount').addEventListener('click', () => $('#accountDialog').close());
   $('#changePassword').addEventListener('click', () => {
     $('#currentPassword').value = ''; $('#newPassword').value = ''; $('#confirmPassword').value = ''; $('#passwordError').textContent = '';
@@ -1048,11 +1070,7 @@ function setupProjects() {
   });
   $('#cancelPassword').addEventListener('click', () => $('#passwordDialog').close());
   $('#accountMode').addEventListener('click', () => {
-    signup = !signup; $('#accountTitle').textContent = signup ? 'Create member account' : 'Sign in';
-    $('#accountNameField').hidden = !signup; $('#accountName').required = signup;
-    $('#accountMode').textContent = signup ? 'Use existing account' : 'Create account';
-    $('#accountForm').querySelector('[type=submit]').textContent = signup ? 'Create account' : 'Sign in';
-    $('#accountError').textContent = '';
+    setAccountMode(!signup);
   });
   $('#accountForm').addEventListener('submit', async (event) => {
     event.preventDefault(); $('#accountError').textContent = '';
