@@ -157,7 +157,7 @@ After pushing to `main` and confirming the Vercel deployment status is **Ready**
 ## Phase 4: Active Projects Directory & Controlled Collaborator Requests
 
 ### Step 4.1: Populate `Active Projects` Tab (Legacy + Website-Native Projects)
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Target Files:** `api/index.py`, `projects.py`, `web/pages/project_dashboard.html`, `web/scripts/dashboards.js`
 - **Task:**
   - Add `GET /api/active-projects` (public/member-readable) and `POST / DELETE /api/active-projects` (Officer/Treasurer/President only).
