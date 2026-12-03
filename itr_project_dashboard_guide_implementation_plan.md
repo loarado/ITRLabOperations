@@ -171,7 +171,7 @@ After pushing to `main` and confirming the Vercel deployment status is **Ready**
   - Run the **Standard Production Smoke Test**.
 
 ### Step 4.2: Implement "Contact Lead" (Legacy) vs. "Request to Collaborate" (Site-Native)
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Target Files:** `api/index.py`, `projects.py`, `web/pages/project_dashboard.html`, `web/scripts/dashboards.js`
 - **Task:**
   - On `exec_curated` (legacy) cards: display a **"View Contact Info"** button that opens a modal showing the lead's Discord/Email and a **"Copy Intro Message"** button.
