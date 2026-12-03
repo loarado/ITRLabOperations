@@ -1134,7 +1134,7 @@ def create_active_project(body: ActiveProjectBody, itr_session: str | None = Coo
             project_id = clean_text(body.linkedProjectId, 'Website project ID', 100)
             cur.execute('''SELECT p.project,COALESCE(t.record,'{}'::jsonb)
                            FROM itr_projects p LEFT JOIN itr_treasury_records t ON t.project_id=p.id
-                           WHERE p.id=%s FOR UPDATE''', (project_id,))
+                           WHERE p.id=%s FOR UPDATE OF p''', (project_id,))
             row = cur.fetchone()
             if not row:
                 raise HTTPException(404, 'Website project not found.')
