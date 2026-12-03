@@ -1038,6 +1038,18 @@ def admin_roster(itr_session: str | None = Cookie(None)):
     return {'roster': roster}
 
 
+@app.get('/api/admin/members')
+def registered_members(itr_session: str | None = Cookie(None)):
+    """List member accounts for the current, durable President only."""
+    member, roles = account_capabilities(itr_session or '')
+    if not member or 'president' not in roles:
+        raise HTTPException(403, 'President login required.')
+    with ACCOUNTS.connection() as conn, conn.cursor() as cur:
+        cur.execute('SELECT name,email FROM itr_users ORDER BY lower(name),lower(email)')
+        members = [dict(name=row[0], email=row[1]) for row in cur.fetchall()]
+    return {'members': members}
+
+
 @app.get('/api/budget/terms')
 def list_budget_terms(itr_session: str | None = Cookie(None)):
     """Budget terms are private planning data, unlike public lab/inventory reads."""

@@ -2255,6 +2255,31 @@ function setupTreasury() {
     if (!roster.length) { host.append(node('p', 'No active officer assignments are recorded.', 'hint')); return; }
     roster.forEach((person) => host.append(node('p', `${person.role[0].toUpperCase() + person.role.slice(1)}: ${person.name}, ${person.email}`)));
   }
+  let registeredMembersCard = null;
+  function ensureRegisteredMembersCard() {
+    if (registeredMembersCard) return registeredMembersCard;
+    registeredMembersCard = node('section', '', 'dashboard-card admin-roster');
+    registeredMembersCard.id = 'registeredMembersCard';
+    const list = node('div', '', 'registered-members-list');
+    list.id = 'registeredMembersList'; list.setAttribute('aria-live', 'polite');
+    registeredMembersCard.append(node('h2', 'REGISTERED MEMBERS'), node('p', 'President-only directory of registered member accounts.', 'hint'), list);
+    $('#adminRosterList').closest('.admin-roster').insertAdjacentElement('afterend', registeredMembersCard);
+    return registeredMembersCard;
+  }
+  function renderRegisteredMembers(members) {
+    const host = $('#registeredMembersList'); host.replaceChildren();
+    if (!members.length) { host.append(node('p', 'No member accounts are registered.', 'hint')); return; }
+    members.forEach((account) => {
+      const item = node('article', '', 'registered-member');
+      item.append(node('strong', account.name), node('span', account.email, 'muted'));
+      host.append(item);
+    });
+  }
+  async function loadRegisteredMembers() {
+    const host = $('#registeredMembersList'); host.replaceChildren(node('p', 'Loading registered members…', 'hint'));
+    try { renderRegisteredMembers((await request('/api/admin/members')).members || []); }
+    catch (error) { host.replaceChildren(node('p', error.message, 'error')); }
+  }
   async function loadRoster() {
     const host = $('#adminRosterList'); host.replaceChildren(node('p', 'Loading officer roster…', 'hint'));
     try { renderRoster((await request('/api/admin/roster')).roster || []); }
@@ -2271,12 +2296,17 @@ function setupTreasury() {
     $('#leadershipHandoff').hidden = !(president || treasurer);
     $('#activityLog').hidden = !treasurer;
     $('#adminLanding').hidden = !access || projectWorkspace || budgetWorkspace;
+    const presidentMember = Boolean(state.member && state.president);
+    ensureRegisteredMembersCard().hidden = !presidentMember;
     $('#budgetContent').hidden = !access || !budgetWorkspace;
     $('#treasuryContent').hidden = !access || !projectWorkspace;
     $('#treasuryEmpty').hidden = access;
     if (loadData && access && projectWorkspace) await load();
     if (loadData && access && budgetWorkspace) { await loadCapitalBudget('', budgetBootstrap); }
-    if (loadData && access && !projectWorkspace && !budgetWorkspace) await loadRoster();
+    if (loadData && access && !projectWorkspace && !budgetWorkspace) {
+      await loadRoster();
+      if (presidentMember) await loadRegisteredMembers();
+    }
   }
   async function session() {
     const state = await request('/api/session');
@@ -2585,6 +2615,9 @@ function setupTreasury() {
     await applyTreasurySession(state);
     if (state.officer && projectWorkspace) await load(projectBootstrap?.overview);
     else if (state.officer && budgetWorkspace) await loadCapitalBudget('', budgetBootstrap);
-    else if (state.officer && !budgetWorkspace) await loadRoster();
+    else if (state.officer && !budgetWorkspace) {
+      await loadRoster();
+      if (state.member && state.president) await loadRegisteredMembers();
+    }
   }).catch((error) => { $('#fatal').hidden = false; $('#fatal').textContent = error.message; });
 }

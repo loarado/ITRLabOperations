@@ -292,6 +292,8 @@ class Dashboards(unittest.TestCase):
         self.assertIn(b"section === 'projects'", dashboard_script)
         self.assertIn(b"section === 'budget'", dashboard_script)
         self.assertIn(b"request('/api/admin/roster')", dashboard_script)
+        self.assertIn(b"request('/api/admin/members')", dashboard_script)
+        self.assertIn(b'REGISTERED MEMBERS', dashboard_script)
         self.assertIn(b"/api/budget/lab-items/", dashboard_script)
         self.assertIn(b'function copyLabValue(', dashboard_script)
         self.assertIn(b'function normalizeLabRows()', dashboard_script)
@@ -302,6 +304,9 @@ class Dashboards(unittest.TestCase):
         self.assertIn(b'if (hintedTreasurySession?.officer)', dashboard_script)
         self.assertIn('Total project · ${currency}'.encode(), dashboard_script)
         self.assertIn(b'Transfer role now', treasury_page)
+        api_source = (Path(__file__).resolve().parents[1] / 'api' / 'index.py').read_bytes()
+        self.assertIn(b"@app.get('/api/admin/members')", api_source)
+        self.assertIn(b"President login required.", api_source)
         self.treasurer_login()
         self.assertEqual(self.request('POST', '/api/inventory', {'action': 'save'})[0], 403)
 
