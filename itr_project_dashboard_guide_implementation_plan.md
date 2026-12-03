@@ -102,7 +102,7 @@ After pushing to `main` and confirming the Vercel deployment status is **Ready**
 ## Phase 3: Lightweight Backend Additions (Additive Neon Tables & Endpoints)
 
 ### Step 3.1: Add Additive Database Tables in FastAPI (`api/index.py` / `projects.py`)
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Target Files:** `projects.py` (or a new module `onboarding.py` imported by `api/index.py`)
 - **Task:**
   - Create two additive tables using `CREATE TABLE IF NOT EXISTS` during app startup/migration helper (matching the existing Neon connection pattern in `neon_accounts.py` / `projects.py`):
