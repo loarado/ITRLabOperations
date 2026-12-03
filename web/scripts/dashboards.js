@@ -336,13 +336,15 @@ function setupProjects() {
     const card = node('article', '', 'dashboard-card active-project-card');
     const details = document.createElement('details');
     const summary = document.createElement('summary');
-    const heading = node('div', '', 'active-project-card-heading');
+    const titlePanel = node('div', '', 'active-project-title-panel');
     const title = node('h2', project.title);
     const badge = node('span', project.category === 'competition' ? 'Competition' : 'Robot', 'active-project-badge');
-    heading.append(title, badge); summary.append(heading, node('p', project.summary, 'active-project-summary'));
+    titlePanel.append(title, badge);
+    const info = node('div', '', 'active-project-card-info');
+    info.append(node('p', project.summary, 'active-project-summary'));
     const facts = node('div', '', 'active-project-facts');
-    facts.append(node('p', project.meetingInfo || 'Meeting details coming soon.'), node('p', `Lead: ${project.leadName}`));
-    summary.append(facts); details.append(summary);
+    facts.append(node('p', project.meetingInfo || 'Meeting details coming soon.'), node('p', project.leadName));
+    info.append(facts); summary.append(titlePanel, info); details.append(summary);
     const expanded = node('div', '', 'active-project-expanded');
     if (project.imageUrl) {
       const image = document.createElement('img'); image.src = project.imageUrl; image.alt = `${project.title} project cover`; image.loading = 'lazy';
