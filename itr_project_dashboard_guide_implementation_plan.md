@@ -56,7 +56,7 @@ After pushing to `main` and confirming the Vercel deployment status is **Ready**
   - Run the **Standard Production Smoke Test**.
 
 ### Step 2.2: Build the Guided Yes/No Question Flow (4 Core Questions)
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Target Files:** `web/pages/project_dashboard.html`, `web/scripts/dashboards.js`, `web/styles/editor.css`
 - **Task:**
   - Implement a clean, single-question-at-a-time state machine inside the Project Guide container with a **Back** button and progress indicator (`Step X of 4`):
