@@ -2552,7 +2552,12 @@ def shelf_index():
         structured = []
         for stock in inventory['stocks'].values():
             if stock.get('shelfId') != shelf_id or stock.get('archived'): continue
-            record = inventory['items'].get(stock['itemId'], {}); structured.append(record.get('name','')); terms.extend(record.get(key,'') for key in ('name','category','keywords','description','vendor','notes'))
+            record = inventory['items'].get(stock['itemId'], {})
+            item_terms = [record.get(key, '') for key in ('name', 'category', 'keywords', 'description', 'vendor', 'notes', 'productLink')]
+            item_terms.append(stock.get('notes', ''))
+            structured.append(record.get('name','')); terms.extend(item_terms)
+            destination = next((entry for entry in destinations if entry['binId'] == stock.get('binId')), destinations[0])
+            destination['searchText'] += ' ' + ' '.join(str(term) for term in item_terms).lower()
         index[shelf_id] = dict(name=doc.get('name') or item.get('name',''), mode=doc.get('mode','simple'), contents=doc.get('contents',''), keywords=doc.get('keywords',''), destinations=destinations, structuredItems=sorted(set(structured)), searchText=' '.join(str(term) for term in terms).lower(), draftDirty=False)
     return index
 
