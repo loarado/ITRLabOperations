@@ -75,7 +75,7 @@ After pushing to `main` and confirming the Vercel deployment status is **Ready**
   - Run the **Standard Production Smoke Test**.
 
 ### Step 2.3: Build the Dynamic "Live Action Plan" Leaf Screen with Swappable Pills
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Target Files:** `web/pages/project_dashboard.html`, `web/scripts/dashboards.js`, `web/styles/editor.css`
 - **Task:**
   - When a user finishes the questions, display a **Your ITR Action Plan** summary card.
@@ -187,4 +187,4 @@ After pushing to `main` and confirming the Vercel deployment status is **Ready**
 
 When starting a step with Codex, paste this prompt and fill in the step number:
 
-> Read `README.md` and `PROJECT_GUIDE_ROADMAP.md`. Implement **ONLY Step [X.Y]** from `PROJECT_GUIDE_ROADMAP.md`. Follow all Ground Rules & Regression Guardrails in `PROJECT_GUIDE_ROADMAP.md`, keep existing `project_dashboard.html`, `treasury_dashboard.html`, `lab_overview.html`, and `lab_inventory.html` functionality intact, and mark Step `[X.Y]` as `[x]` in `PROJECT_GUIDE_ROADMAP.md` when finished.
+> Read `README.md` and `docs/plans/itr_project_dashboard_guide_implementation_plan.md`. Implement **ONLY Step [X.Y]** from that roadmap. Follow its Ground Rules & Regression Guardrails, keep existing `project_dashboard.html`, `treasury_dashboard.html`, `lab_overview.html`, and `lab_inventory.html` functionality intact, and mark Step `[X.Y]` as `[x]` only after production verification.

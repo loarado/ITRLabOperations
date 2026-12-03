@@ -7,11 +7,29 @@ Neon Postgres on Vercel. Development began September 23, 2026.
 
 ## Current release status
 
-The intended first release is feature-complete. Members can submit, revise,
-share, and follow project requests; authorized leadership can review, approve,
-message, and delete projects. Officers, the Treasurer, and the President can
-prepare term-scoped budget records across Projects & Capital Items, Events and
-Programming, Lab Items, Conferences & Competitions, and Total.
+As of December 3, 2026, the intended first release is feature-complete.
+Members can submit, revise, share, and follow project requests; authorized
+leadership can review, approve, message, and delete projects. Officers, the
+Treasurer, and the President can prepare term-scoped budget records across
+Projects & Capital Items, Events and Programming, Lab Items, Conferences &
+Competitions, and Total.
+
+- The Project Dashboard includes the guided onboarding flow, its live action
+  plan, and the one-click Combat Robotics interest list.
+- The Active Projects directory presents club projects and competitions with
+  meeting information, labeled external links, optional image URLs, and an
+  officer-managed `Robot` / `Competition` category. Approved website projects
+  can be promoted into the directory.
+- Legacy directory entries expose a copyable lead-contact introduction; members
+  can request collaboration on website-native projects. A request remains
+  pending and cannot edit a project or its BOM until the lead or an Officer
+  approves it.
+- The President has a read-only registered-member directory. Officers,
+  Treasurer, and President permissions are resolved from durable assignments,
+  rather than from page-only controls.
+- Lab Inventory and Lab Map search the same structured inventory terms. A map
+  search such as `hammer` resolves to its mapped bin as well as an Inventory
+  search does.
 
 - Lab Items and Events export one editable DOCX supporting document per saved
   term. Each named Projects & Capital Items group exports its own editable DOCX
@@ -23,8 +41,8 @@ Programming, Lab Items, Conferences & Competitions, and Total.
   Management workflow are separate from purchasing, reimbursement, inventory
   receipt, or stock reservation.
 
-Future ideas are recorded as deferred enhancements in the planning documents;
-they are not missing requirements for normal club use.
+Future ideas are recorded as deferred enhancements in `docs/plans/`; they are
+not missing requirements for normal club use.
 
 ## Production site
 
@@ -123,19 +141,27 @@ Inventory navigation is created by `web/scripts/inventory_ui.js`; edit its
 ```text
 ITRLabOperations/
 ├── web/
+│   ├── assets/       Fonts and the ITR logo served to browsers
 │   ├── pages/        HTML structure and visible text
-│   ├── scripts/      Browser behavior for editors and dashboards
+│   ├── scripts/      Browser behavior for editors, inventory, and dashboards
 │   └── styles/       Shared responsive red/black/white theme
-├── api/              Vercel/FastAPI entry point
+├── api/
+│   └── index.py      Vercel/FastAPI entry point and production API
+├── docs/
+│   └── plans/        Completed and future implementation roadmaps
 ├── data/             Local seed/fallback JSON and history
 ├── defaults/         Local reset layout
 ├── tests/            Local regression tests; not shipped to Vercel
+├── budget.py          Budget-record validation and defaults
+├── budget_exports.py  DOCX supporting-document generation
 ├── lab_server.py     Optional local JSON-backed development server
 ├── inventory.py      Inventory validation and calculations
+├── location_labels.py Map location-label allocation
+├── neon_accounts.py   Neon member-account/session support
 ├── projects.py       Project-request validation
+├── reports.py         Anonymous-report validation
 ├── treasury.py       Treasury-review validation
-├── reports.py        Anonymous-report validation
-├── neon_accounts.py  Neon member-account/session support
+├── vendors.py         Approved-vendor lookup and canonicalization
 ├── restore_backup.py Local backup recovery utility
 └── vercel.json       Vercel function and bundle configuration
 ```
@@ -144,9 +170,9 @@ ITRLabOperations/
 
 - `web/styles/editor.css` — shared visual theme, navigation, buttons, dialogs,
   map canvas, and shelf canvas.
-- `web/scripts/dashboards.js` — member login, projects, purchase suggestions,
-  project editing, Project Management, ITR Budget tables, and supporting-
-  document downloads.
+- `web/scripts/dashboards.js` — member login, Project Guide, Combat Robotics
+  interest, Active Projects, collaboration requests, project editing, Project
+  Management, ITR Budget tables, and supporting-document downloads.
 - `budget_exports.py` — server-side editable DOCX templates for Lab Items,
   Events and Programming, and individual Projects & Capital Items groups.
 - `web/scripts/lab.js`, `web/scripts/map_editor.js`,
@@ -159,6 +185,15 @@ ITRLabOperations/
 - `web/scripts/common.js`, `web/scripts/draft_manager.js`, and
   `web/scripts/editor_recovery.js` — shared authentication, saves, drafts,
   undo/redo, and recovery behavior.
+
+### Planning documents
+
+- `docs/plans/itr_project_dashboard_guide_implementation_plan.md` — completed
+  Project Guide, directory, and collaboration-request delivery record.
+- `docs/plans/BUDGET_IMPLEMENTATION_PLAN.md` — Budget workspace design and
+  completion notes.
+- `docs/plans/IMPLEMENTATION_CHECKLIST.md` — approved maintenance checklist.
+- `docs/plans/FUTURE_IMPLEMENTS.md` — deferred, non-authorizing ideas.
 
 ## Optional local development
 
