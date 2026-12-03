@@ -121,6 +121,8 @@ After pushing to `main` and confirming the Vercel deployment status is **Ready**
        - `meeting_info TEXT DEFAULT ''`
        - `lead_name TEXT NOT NULL`
        - `lead_contact TEXT NOT NULL`
+       - `project_links JSONB NOT NULL DEFAULT '[]'::jsonb` (optional labeled external links such as Discord, GitHub, CAD, documentation, or a project website)
+       - `image_url TEXT DEFAULT ''` (optional future-ready cover-image URL; Step 4.1 stores and returns this value but does not implement uploads or image hosting)
        - `accepting_members BOOLEAN DEFAULT TRUE`
        - `created_at TIMESTAMPTZ DEFAULT NOW()`
 - **Production Verification:**
@@ -138,6 +140,18 @@ After pushing to `main` and confirming the Vercel deployment status is **Ready**
   - Log in on production, click **Join Combat Robotics Interest List**, refresh the page, and confirm persistence.
   - Run the **Standard Production Smoke Test**.
 
+### Step 3.3: Add a Read-Only President Member Directory
+- **Status:** `[ ]`
+- **Target Files:** `api/index.py`, `web/pages/treasury_dashboard.html`, `web/scripts/dashboards.js`, `web/styles/editor.css`
+- **Task:**
+  - Add a President-only endpoint that returns registered member names and email addresses from the existing durable account state.
+  - Add a **Registered Members** section below the Officer Roster on the Admin Dashboard. It lists every registered account's name and email address.
+  - This directory is strictly read-only: do not add account deletion, editing, password access, role assignment, search/filter controls, or any changes to projects, sessions, or account data.
+- **Production Verification:**
+  - As the President, verify the roster and Registered Members section load with the expected account names and emails.
+  - As a non-President member or Officer, verify the member directory is not visible and its endpoint is denied.
+  - Run the **Standard Production Smoke Test**.
+
 ---
 
 ## Phase 4: Active Projects Directory & Controlled Collaborator Requests
@@ -147,10 +161,11 @@ After pushing to `main` and confirming the Vercel deployment status is **Ready**
 - **Target Files:** `api/index.py`, `projects.py`, `web/pages/project_dashboard.html`, `web/scripts/dashboards.js`
 - **Task:**
   - Add `GET /api/active-projects` (public/member-readable) and `POST / DELETE /api/active-projects` (Officer/Treasurer/President only).
-  - In the **Active Projects** tab, render clean summary cards (Title, 1-sentence summary, Meeting time/location, Lead name, and badge: `Website Project` vs. `Club Team`). Clicking a card expands full details.
+  - In the **Active Projects** tab, render clean summary cards (Title, 1-sentence summary, Meeting time/location, Lead name, and badge: `Website Project` vs. `Club Team`). Clicking a card expands full details, including optional labeled project links and an optional cover image when an `imageUrl` is available.
   - Add an **Exec Controls** drawer in the **Active Projects** tab allowing officers to:
-    1. Manually add a legacy project (`exec_curated`) with Name, Summary, Meeting Info, and Lead Discord/Email.
+    1. Manually add a legacy project (`exec_curated`) with Name, Summary, Meeting Info, Lead Discord/Email, optional labeled Project Links (Discord, GitHub, CAD, documentation, or website), and an optional `imageUrl`.
     2. Promote any approved website project (`site_native`) into the **Active Projects** directory with one click.
+  - Render external project links as clearly labeled buttons that open with `target="_blank" rel="noopener noreferrer"`. Do not add image-upload handling in this step: `imageUrl` is an optional URL/path field reserved for a future club-hosted media service.
 - **Production Verification:**
   - As an officer, add one test legacy entry (and delete it after testing) to verify creation, card expansion, and deletion on production.
   - Run the **Standard Production Smoke Test**.
