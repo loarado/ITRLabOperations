@@ -272,7 +272,7 @@ function setupProjects() {
     } else if (guideAnswers.funding === 'club') {
       const module = node('section', '', 'project-guide-module');
       module.append(node('h4', 'Funded Custom Project'), node('p', 'Assemble a team, prepare CAD, write a clear justification, and build a bill of materials before submitting your request.'));
-      if (guideAnswers.scale === 'large') module.append(node('p', 'Because this is a large or complex build, schedule a scoping chat with the current President or VP of Engineering before submitting.', 'hint'));
+      if (guideAnswers.scale === 'large') module.append(node('p', 'Because this is a large or complex build, schedule a scoping chat with the current President or VP of Engineering before submitting.', 'project-guide-scoping-note'));
       const start = node('button', 'Start Pre-Filled Project Request', 'primary');
       start.type = 'button';
       start.addEventListener('click', () => {
@@ -285,7 +285,10 @@ function setupProjects() {
       module.append(start); advice.append(module);
     } else {
       const module = node('section', '', 'project-guide-module');
-      module.append(node('h4', 'Lab-Resource / Self-Funded Build'), node('p', 'Use the Lab Map and Lab Inventory as a personal picking checklist before buying anything. Check ITR filament on the ITR 3D Printer or use Kaplan Idea Shop 3D printers. This path skips the club-budget BOM requirement.'));
+      const usingLabStock = guideAnswers.parts_source === 'lab';
+      module.append(node('h4', 'Lab-Resource / Self-Funded Build'), node('p', usingLabStock
+        ? 'Before designing around lab stock, use the Lab Map and Lab Inventory as a personal picking checklist. Confirm the part is mapped, then check that it is physically present and usable in the lab before depending on it. Use ITR filament on the ITR 3D Printer or Kaplan Idea Shop 3D printers for printed parts.'
+        : 'You are planning to self-fund new or custom parts. Check the Lab Map and Lab Inventory first for viable alternatives, then plan your own purchases. Use ITR filament on the ITR 3D Printer or Kaplan Idea Shop 3D printers for printed parts.'), node('p', 'This path skips the club-budget BOM requirement.', 'hint'));
       const links = node('p', '', 'project-guide-links');
       links.append(guideLink('Open Lab Map', 'lab_overview.html'), document.createTextNode(' · '), guideLink('Open Lab Inventory', 'lab_inventory.html'));
       module.append(links); advice.append(module);
