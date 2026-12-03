@@ -517,7 +517,7 @@ function setupProjects() {
     } else if (guideAnswers.funding === 'club') {
       const module = node('section', '', 'project-guide-module');
       module.append(node('h4', 'Funded Custom Project'), node('p', 'Assemble a team, prepare CAD, write a clear justification, and build a bill of materials before submitting your request.'));
-      if (guideAnswers.scale === 'large') module.append(node('p', 'Because this is a large or complex build, schedule a scoping chat with the current President or VP of Engineering before submitting.', 'project-guide-scoping-note'));
+      if (guideAnswers.scale === 'large') module.append(node('p', 'Because this is a large or complex build, consider scheduling a scoping chat with the current President or VP of Engineering before submitting.', 'project-guide-scoping-note'));
       const start = node('button', 'Start Pre-Filled Project Request', 'primary');
       start.type = 'button';
       start.addEventListener('click', () => {
