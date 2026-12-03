@@ -968,7 +968,6 @@ function setupProjects() {
       Object.entries(saved.estimate || {}).forEach(([key, value]) => { const input = $('#estimate-' + key); if (input) input.value = value; });
       (saved.lineItems || []).forEach((item) => { const wrapper = itemFields(); $('#lineItems').append(wrapper); Object.entries(item).forEach(([key, value]) => { const input = wrapper.querySelector(itemFieldSelector(key)); if (input) input.value = value ?? ''; }); if (item.inventoryItemId) { wrapper.dataset.inventoryItemId = item.inventoryItemId; loadSelectedInventoryContext(wrapper); } });
       restoredDraft = true;
-      setStatus('Recovered this browser’s unfinished project request.');
     } catch {}
   }
   $('#addItem').addEventListener('click', () => { $('#lineItems').append(itemFields()); subtotal(); });
