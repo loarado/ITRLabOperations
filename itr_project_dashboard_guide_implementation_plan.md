@@ -45,7 +45,7 @@ After pushing to `main` and confirming the Vercel deployment status is **Ready**
 ## Phase 2: Interactive Project Guide & Live Action Plan (Frontend Only)
 
 ### Step 2.1: Add Collapsible / Toggleable "Project Guide" Entry Point in `Your Projects`
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Target Files:** `web/pages/project_dashboard.html`, `web/scripts/dashboards.js`, `web/styles/editor.css`
 - **Task:**
   - Inside the **Your Projects** tab, add a prominent **"Not sure where to start? Open the ITR Project Guide"** banner/panel above the **New Project Request** form.
