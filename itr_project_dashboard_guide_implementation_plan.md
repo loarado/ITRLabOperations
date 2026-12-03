@@ -161,9 +161,9 @@ After pushing to `main` and confirming the Vercel deployment status is **Ready**
 - **Target Files:** `api/index.py`, `projects.py`, `web/pages/project_dashboard.html`, `web/scripts/dashboards.js`
 - **Task:**
   - Add `GET /api/active-projects` (public/member-readable) and `POST / DELETE /api/active-projects` (Officer/Treasurer/President only).
-  - In the **Active Projects** tab, render clean summary cards (Title, 1-sentence summary, Meeting time/location, Lead name, and badge: `Website Project` vs. `Club Team`). Clicking a card expands full details, including optional labeled project links and an optional cover image when an `imageUrl` is available.
+  - In the **Active Projects** tab, render clean summary cards (Title, 1-sentence summary, Meeting time/location, Lead name, and editable badge: `Robot` vs. `Competition`). Imported website projects default to `Robot`. Clicking a card expands full details, including optional labeled project links and an optional cover image when an `imageUrl` is available.
   - Add an **Exec Controls** drawer in the **Active Projects** tab allowing officers to:
-    1. Manually add a legacy project (`exec_curated`) with Name, Summary, Meeting Info, Lead Discord/Email, optional labeled Project Links (Discord, GitHub, CAD, documentation, or website), and an optional `imageUrl`.
+    1. Manually add a project or competition (`exec_curated`) with Name, Category, Summary, Meeting Info, Lead Discord/Email, optional labeled Project Links (Discord, GitHub, CAD, documentation, or website), and an optional `imageUrl`.
     2. Promote any approved website project (`site_native`) into the **Active Projects** directory with one click.
   - Render external project links as clearly labeled buttons that open with `target="_blank" rel="noopener noreferrer"`. Do not add image-upload handling in this step: `imageUrl` is an optional URL/path field reserved for a future club-hosted media service.
 - **Production Verification:**

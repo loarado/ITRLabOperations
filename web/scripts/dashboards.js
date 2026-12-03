@@ -320,7 +320,7 @@ function setupProjects() {
     const summary = document.createElement('summary');
     const heading = node('div', '', 'active-project-card-heading');
     const title = node('h2', project.title);
-    const badge = node('span', project.sourceType === 'site_native' ? 'Website Project' : 'Club Team', 'active-project-badge');
+    const badge = node('span', project.category === 'competition' ? 'Competition' : 'Robot', 'active-project-badge');
     heading.append(title, badge); summary.append(heading, node('p', project.summary, 'active-project-summary'));
     const facts = node('div', '', 'active-project-facts');
     facts.append(node('p', project.meetingInfo || 'Meeting details coming soon.'), node('p', `Lead: ${project.leadName}`));
@@ -356,10 +356,12 @@ function setupProjects() {
   function renderActiveProjectEditor(project = null) {
     const host = $('#activeProjectsDirectory');
     const editor = node('section', '', 'dashboard-card active-project-editor');
-    editor.append(node('h2', project ? `Edit ${project.title}` : 'Add Club Team'));
+    editor.append(node('h2', project ? `Edit ${project.title}` : 'Add Project / Competition'));
     const form = document.createElement('form'); form.className = 'dashboard-form active-project-form';
     const grid = node('div', '', 'inventory-form-grid');
     const [titleField, title] = directoryField('Project name *', project?.title, false, true);
+    const categoryField = node('label', 'Category *', 'field'); const category = document.createElement('select');
+    category.append(new Option('Robot', 'robot'), new Option('Competition', 'competition')); category.value = project?.category || 'robot'; categoryField.append(category);
     const [summaryField, summary] = directoryField('One-sentence summary *', project?.summary, true, true);
     const [meetingField, meeting] = directoryField('Meeting time / location', project?.meetingInfo, false);
     const [leadField, lead] = directoryField('Lead name *', project?.leadName, false, true);
@@ -368,7 +370,7 @@ function setupProjects() {
     const [imageField, image] = directoryField('Optional cover image URL or site path', project?.imageUrl, false);
     const acceptingField = node('label', 'Accepting new members', 'field'); const accepting = document.createElement('input'); accepting.type = 'checkbox'; accepting.checked = project?.acceptingMembers !== false; acceptingField.append(accepting);
     summaryField.classList.add('full-field'); linksField.classList.add('full-field');
-    grid.append(titleField, summaryField, meetingField, leadField, contactField, linksField, imageField, acceptingField); form.append(grid);
+    grid.append(titleField, categoryField, summaryField, meetingField, leadField, contactField, linksField, imageField, acceptingField); form.append(grid);
     const feedback = node('p', '', 'error'); feedback.setAttribute('role', 'alert');
     const actions = node('div', '', 'actions'); const save = node('button', project ? 'Save Directory Project' : 'Add Club Team', 'primary'); save.type = 'submit';
     const cancel = node('button', 'Cancel'); cancel.type = 'button'; cancel.addEventListener('click', renderActiveProjects);
@@ -376,7 +378,7 @@ function setupProjects() {
     form.addEventListener('submit', async (event) => {
       event.preventDefault(); feedback.textContent = ''; save.disabled = true;
       try {
-        const body = { sourceType: project?.sourceType || 'exec_curated', title: title.value, summary: summary.value,
+        const body = { sourceType: project?.sourceType || 'exec_curated', category: category.value, title: title.value, summary: summary.value,
           meetingInfo: meeting.value, leadName: lead.value, leadContact: contact.value, projectLinks: parseDirectoryLinks(links.value),
           imageUrl: image.value, acceptingMembers: accepting.checked };
         await request(project ? `/api/active-projects/${project.id}` : '/api/active-projects', project ? 'PUT' : 'POST', body);
@@ -389,13 +391,13 @@ function setupProjects() {
   function renderActiveProjects() {
     const host = $('#activeProjectsDirectory'); host.replaceChildren();
     const heading = node('section', '', 'dashboard-card active-projects-intro');
-    heading.append(node('h2', 'Active Projects'), node('p', 'Explore ITR club teams and approved website projects. Open a project for meeting details and links.'));
+    heading.append(node('h2', 'Active Projects'), node('p', 'Explore ITR projects and competitions. Open a project for meeting details and links.'));
     host.append(heading);
     if (activeProjectsCanManage) {
       const controls = document.createElement('details'); controls.className = 'dashboard-card active-project-controls';
       controls.append(node('summary', 'Exec Controls'));
       const controlsBody = node('div', '', 'active-project-controls-body');
-      const add = node('button', 'Add Club Team', 'primary'); add.type = 'button'; add.addEventListener('click', () => renderActiveProjectEditor()); controlsBody.append(add);
+      const add = node('button', 'Add Project / Competition', 'primary'); add.type = 'button'; add.addEventListener('click', () => renderActiveProjectEditor()); controlsBody.append(add);
       if (activeProjectCandidates.length) {
         const promote = node('div', '', 'active-project-promote');
         promote.append(node('h3', 'Promote approved website project'));

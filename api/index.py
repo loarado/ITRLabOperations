@@ -237,6 +237,7 @@ def setup():
           CREATE TABLE IF NOT EXISTS active_projects_directory (
             id SERIAL PRIMARY KEY,
             source_type TEXT NOT NULL CHECK (source_type IN ('exec_curated', 'site_native')),
+            category TEXT NOT NULL DEFAULT 'robot' CHECK (category IN ('robot', 'competition')),
             linked_project_id TEXT NULL REFERENCES itr_projects(id) ON DELETE SET NULL,
             title TEXT NOT NULL,
             summary TEXT NOT NULL,
@@ -256,6 +257,10 @@ def setup():
         cur.execute('''ALTER TABLE itr_budget_records
                        ADD CONSTRAINT itr_budget_records_section_check
                        CHECK (section IN ('lab-items','projects-capital','events'))''')
+        cur.execute("ALTER TABLE active_projects_directory ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'robot'")
+        cur.execute('''ALTER TABLE active_projects_directory DROP CONSTRAINT IF EXISTS active_projects_directory_category_check''')
+        cur.execute("""ALTER TABLE active_projects_directory ADD CONSTRAINT active_projects_directory_category_check
+                       CHECK (category IN ('robot', 'competition'))""")
         cur.execute('''ALTER TABLE itr_budget_line_items
                        DROP CONSTRAINT IF EXISTS itr_budget_line_items_category_check''')
         cur.execute('''ALTER TABLE itr_budget_line_items
@@ -393,6 +398,7 @@ class CombatRoboticsInterestBody(BaseModel):
 class ActiveProjectBody(BaseModel):
     sourceType: str = 'exec_curated'
     linkedProjectId: str = ''
+    category: str = 'robot'
     title: str = ''
     summary: str = ''
     meetingInfo: str = ''
@@ -1055,7 +1061,11 @@ def active_project_image_url(value):
 
 
 def active_project_values(body):
+    category = clean_text(body.category, 'Project category', 30).lower()
+    if category not in {'robot', 'competition'}:
+        raise ValueError('Choose Robot or Competition for the project category.')
     values = {
+        'category': category,
         'title': clean_text(body.title, 'Project title', 500),
         'summary': clean_text(body.summary, 'Project summary', 2000),
         'meeting_info': clean_text(body.meetingInfo, 'Meeting information', 1000),
@@ -1074,7 +1084,7 @@ def active_project_payload(row, include_contact=False):
     project_links = row[8] if isinstance(row[8], list) else json.loads(row[8] or '[]')
     result = dict(id=row[0], sourceType=row[1], linkedProjectId=row[2] or '', title=row[3], summary=row[4],
                   meetingInfo=row[5], leadName=row[6], projectLinks=project_links, imageUrl=row[9],
-                  acceptingMembers=row[10], createdAt=row[11].isoformat())
+                  acceptingMembers=row[10], category=row[11], createdAt=row[12].isoformat())
     if include_contact:
         result['leadContact'] = row[7]
     return result
@@ -1082,7 +1092,7 @@ def active_project_payload(row, include_contact=False):
 
 def active_project_rows(cur):
     cur.execute('''SELECT id,source_type,linked_project_id,title,summary,meeting_info,lead_name,lead_contact,
-                          project_links,image_url,accepting_members,created_at
+                          project_links,image_url,accepting_members,category,created_at
                    FROM active_projects_directory ORDER BY created_at DESC,id DESC''')
     return cur.fetchall()
 
@@ -1145,7 +1155,7 @@ def create_active_project(body: ActiveProjectBody, itr_session: str | None = Coo
             cur.execute('SELECT 1 FROM active_projects_directory WHERE linked_project_id=%s', (project_id,))
             if cur.fetchone():
                 raise HTTPException(409, 'This website project is already in the directory.')
-            values = dict(title=project.get('title', ''), summary=project.get('description', ''), meeting_info='',
+            values = dict(category='robot', title=project.get('title', ''), summary=project.get('description', ''), meeting_info='',
                           lead_name=project.get('lead', ''), lead_contact=project.get('contact', ''),
                           project_links=project.get('documentationLinks', []), image_url='', accepting_members=True)
         else:
@@ -1155,11 +1165,11 @@ def create_active_project(body: ActiveProjectBody, itr_session: str | None = Coo
                 raise HTTPException(400, str(error))
             project_id = None
         cur.execute('''INSERT INTO active_projects_directory
-                       (source_type,linked_project_id,title,summary,meeting_info,lead_name,lead_contact,project_links,image_url,accepting_members)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                       (source_type,category,linked_project_id,title,summary,meeting_info,lead_name,lead_contact,project_links,image_url,accepting_members)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                        RETURNING id,source_type,linked_project_id,title,summary,meeting_info,lead_name,lead_contact,
-                                 project_links,image_url,accepting_members,created_at''',
-                    (source_type, project_id, values['title'], values['summary'], values['meeting_info'],
+                                 project_links,image_url,accepting_members,category,created_at''',
+                    (source_type, values['category'], project_id, values['title'], values['summary'], values['meeting_info'],
                      values['lead_name'], values['lead_contact'], json.dumps(values['project_links']),
                      values['image_url'], values['accepting_members']))
         return {'project': active_project_payload(cur.fetchone(), True)}
@@ -1173,12 +1183,12 @@ def update_active_project(directory_id: int, body: ActiveProjectBody, itr_sessio
     except ValueError as error:
         raise HTTPException(400, str(error))
     with ACCOUNTS.connection() as conn, conn.cursor() as cur:
-        cur.execute('''UPDATE active_projects_directory SET title=%s,summary=%s,meeting_info=%s,lead_name=%s,
+        cur.execute('''UPDATE active_projects_directory SET category=%s,title=%s,summary=%s,meeting_info=%s,lead_name=%s,
                        lead_contact=%s,project_links=%s,image_url=%s,accepting_members=%s
                        WHERE id=%s
                        RETURNING id,source_type,linked_project_id,title,summary,meeting_info,lead_name,lead_contact,
-                                 project_links,image_url,accepting_members,created_at''',
-                    (values['title'], values['summary'], values['meeting_info'], values['lead_name'],
+                                 project_links,image_url,accepting_members,category,created_at''',
+                    (values['category'], values['title'], values['summary'], values['meeting_info'], values['lead_name'],
                      values['lead_contact'], json.dumps(values['project_links']), values['image_url'],
                      values['accepting_members'], directory_id))
         row = cur.fetchone()
