@@ -204,44 +204,115 @@ function setupProjects() {
   }
 
   function guideBack() {
-    if (guideStep === 'join') guideStep = 'intent';
-    else if (guideStep === 'combat') guideStep = 'format';
+    if (guideStep === 'join' || (guideStep === 'action-plan' && guideAnswers.mode === 'join')) guideStep = 'intent';
+    else if (guideStep === 'combat' || (guideStep === 'action-plan' && guideAnswers.format === 'combat')) guideStep = 'format';
     else if (guideStep === 'format') guideStep = 'intent';
     else if (guideStep === 'custom') guideStep = 'format';
     else if (guideStep === 'workspace') guideStep = 'custom';
-    else if (guideStep === 'custom-leaf') guideStep = 'workspace';
+    else if (guideStep === 'custom-leaf' || guideStep === 'action-plan') guideStep = 'workspace';
     renderProjectGuideFlow();
   }
 
-  function guideLeaf(title, description) {
+  function guidePill(label, value, selected, onClick) {
+    const pill = node('button', `${label}: ${value}`, 'project-guide-pill');
+    pill.type = 'button';
+    pill.setAttribute('aria-pressed', String(selected));
+    pill.addEventListener('click', onClick);
+    return pill;
+  }
+
+  function guideLink(text, href) {
+    const link = node('a', text);
+    link.href = href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    return link;
+  }
+
+  function renderActionPlan() {
     const flow = $('#projectGuideFlow');
-    const leaf = node('section', '', 'project-guide-leaf');
-    leaf.append(node('p', 'PROJECT GUIDE', 'project-guide-progress'), node('h3', title), node('p', description, 'hint'));
+    const plan = node('section', '', 'project-guide-action-plan');
+    plan.append(node('p', 'YOUR ITR ACTION PLAN', 'project-guide-progress'), node('h3', 'Your ITR Action Plan'), node('p', 'Update any selection below to recalculate your next steps immediately.', 'hint'));
+    const pills = node('div', '', 'project-guide-pills');
+    pills.append(
+      guidePill('Path', guideAnswers.mode === 'join' ? 'Join an existing project' : 'Build my own project', true, () => {
+        guideAnswers.mode = guideAnswers.mode === 'join' ? 'build' : 'join';
+        if (guideAnswers.mode === 'build' && !guideAnswers.format) guideAnswers.format = 'custom';
+        renderActionPlan();
+      }),
+    );
+    if (guideAnswers.mode === 'build') {
+      pills.append(guidePill('Format', guideAnswers.format === 'combat' ? 'Combat Robotics' : 'Custom build', true, () => {
+        guideAnswers.format = guideAnswers.format === 'combat' ? 'custom' : 'combat';
+        renderActionPlan();
+      }));
+    }
+    if (guideAnswers.mode === 'build' && guideAnswers.format === 'custom') {
+      pills.append(
+        guidePill('Scale', guideAnswers.scale === 'large' ? 'Large / Complex' : 'Small / Desktop', true, () => { guideAnswers.scale = guideAnswers.scale === 'large' ? 'small' : 'large'; renderActionPlan(); }),
+        guidePill('Parts', guideAnswers.parts_source === 'purchase' ? 'Custom purchase' : 'Lab stock & 3D printing', true, () => { guideAnswers.parts_source = guideAnswers.parts_source === 'purchase' ? 'lab' : 'purchase'; renderActionPlan(); }),
+        guidePill('Workspace', guideAnswers.needs_lab === 'lab' ? 'Elevate Lab' : 'My own workspace', true, () => { guideAnswers.needs_lab = guideAnswers.needs_lab === 'lab' ? 'own' : 'lab'; renderActionPlan(); }),
+        guidePill('Funding', guideAnswers.funding === 'club' ? 'Club budget' : 'Self-funding', true, () => { guideAnswers.funding = guideAnswers.funding === 'club' ? 'self' : 'club'; renderActionPlan(); }),
+      );
+    }
+    plan.append(pills);
+
+    const advice = node('div', '', 'project-guide-advice');
+    if (guideAnswers.mode === 'join') {
+      const module = node('section', '', 'project-guide-module');
+      module.append(node('h4', 'Join an Existing Project'), node('p', 'Browse Active Projects to find a project lead, ask about current work, and request to collaborate.'));
+      const browse = node('button', 'Browse Active Projects', 'primary');
+      browse.type = 'button';
+      browse.addEventListener('click', () => { selectProjectTab($('#activeProjectsTab')); $('#activeProjectsTab').focus(); });
+      module.append(browse); advice.append(module);
+    } else if (guideAnswers.format === 'combat') {
+      const module = node('section', '', 'project-guide-module');
+      module.append(node('h4', '1 lb Combat Robotics'), node('p', 'Combat Robotics uses accessible 1 lb competition formats and starter templates. ITR filament and Kaplan Idea Shop 3D printing are free to use, and this path does not require a formal budget proposal.'), node('p', 'Combat Robotics interest sign-up will be available here in the next guide update.', 'hint'));
+      advice.append(module);
+    } else if (guideAnswers.funding === 'club') {
+      const module = node('section', '', 'project-guide-module');
+      module.append(node('h4', 'Funded Custom Project'), node('p', 'Assemble a team, prepare CAD, write a clear justification, and build a bill of materials before submitting your request.'));
+      if (guideAnswers.scale === 'large') module.append(node('p', 'Because this is a large or complex build, schedule a scoping chat with the current President or VP of Engineering before submitting.', 'hint'));
+      const start = node('button', 'Start Pre-Filled Project Request', 'primary');
+      start.type = 'button';
+      start.addEventListener('click', () => {
+        guideFormRevealed = true;
+        guideExpanded = false;
+        $('#project-stage').value = guideAnswers.scale === 'large' ? 'idea' : 'planned';
+        updateProjectGuide();
+        setEditorVisible(true, true);
+      });
+      module.append(start); advice.append(module);
+    } else {
+      const module = node('section', '', 'project-guide-module');
+      module.append(node('h4', 'Lab-Resource / Self-Funded Build'), node('p', 'Use the Lab Map and Lab Inventory as a personal picking checklist before buying anything. Check ITR filament on the ITR 3D Printer or use Kaplan Idea Shop 3D printers. This path skips the club-budget BOM requirement.'));
+      const links = node('p', '', 'project-guide-links');
+      links.append(guideLink('Open Lab Map', 'lab_overview.html'), document.createTextNode(' · '), guideLink('Open Lab Inventory', 'lab_inventory.html'));
+      module.append(links); advice.append(module);
+    }
+    if (guideAnswers.needs_lab === 'lab' && guideAnswers.mode === 'build' && guideAnswers.format === 'custom') {
+      const rules = node('section', '', 'project-guide-module project-guide-notice');
+      rules.append(node('h4', 'Elevate Underground Lab Rules'));
+      const list = node('ol');
+      const safety = node('li'); safety.append('Review safety procedures in #safety-trainings on the ', guideLink('ITR Discord', 'https://discord.gg/Pgkt97dSZu'), '.');
+      const survey = node('li'); survey.append('Submit completion on the ', guideLink('312 OSL Safety Survey', 'https://312.iit.edu/osl/survey?survey_uid=284a30cf-67fa-11f0-b896-0affe0e87f57'), '.');
+      list.append(safety, survey, node('li', 'Check #🛠️╷eu-status in Discord for real-time door-sensor status. Enter only when a trained, approved Exec Board member is present; no GBMs or events may be held inside the lab. Lab hours are 10:00 AM–8:00 PM on class days.'));
+      rules.append(list); advice.append(rules);
+    }
+    if (guideAnswers.funding === 'club' && guideAnswers.mode === 'build' && guideAnswers.format === 'custom') {
+      advice.append(node('section', 'All parts and equipment purchased with IIT / ITR funds remain the property of Illinois Institute of Technology and must return to Elevate Underground inventory when the project concludes or becomes inactive.', 'project-guide-module project-guide-notice'));
+    }
+    plan.append(advice);
     const actions = node('div', '', 'project-guide-actions');
-    const back = node('button', 'Back');
-    back.type = 'button';
-    back.addEventListener('click', guideBack);
-    actions.append(back);
-    leaf.append(actions);
-    flow.replaceChildren(leaf);
+    const back = node('button', 'Back'); back.type = 'button'; back.addEventListener('click', guideBack); actions.append(back);
+    plan.append(actions); flow.replaceChildren(plan);
   }
 
   function renderProjectGuideFlow() {
     const flow = $('#projectGuideFlow');
     if (!flow) return;
-    if (guideStep === 'join') {
-      guideLeaf('Join Existing Project', 'You are ready to connect with an existing ITR project. The Active Projects directory will be available here soon.');
-      return;
-    }
-    if (guideStep === 'combat') {
-      guideLeaf('Combat Robotics', 'You are ready to explore the standardized Combat Robotics path.');
-      return;
-    }
-    if (guideStep === 'custom-leaf') {
-      const funded = guideAnswers.funding === 'club';
-      guideLeaf(funded ? 'Funded Custom Project' : 'Lab-Only Custom Project', funded
-        ? 'You are ready to plan a custom project that needs IIT / ITR club funding.'
-        : 'You are ready to plan a custom project using lab stock, 3D printing, or your own funding.');
+    if (['join', 'combat', 'custom-leaf', 'action-plan'].includes(guideStep)) {
+      renderActionPlan();
       return;
     }
 
@@ -253,12 +324,12 @@ function setupProjects() {
       question.append(node('h3', 'Do you want to build your own robot/project from scratch, or join an existing team?'));
       options.append(
         guideButton('Build my own project', 'build', guideAnswers.mode === 'build', () => { guideAnswers.mode = 'build'; guideStep = 'format'; renderProjectGuideFlow(); }),
-        guideButton('Join an existing project', 'join', guideAnswers.mode === 'join', () => { guideAnswers.mode = 'join'; guideStep = 'join'; renderProjectGuideFlow(); }),
+        guideButton('Join an existing project', 'join', guideAnswers.mode === 'join', () => { guideAnswers.mode = 'join'; guideStep = 'action-plan'; renderProjectGuideFlow(); }),
       );
     } else if (guideStep === 'format') {
       question.append(node('h3', 'Do you want to compete in a standardized format (like 1 lb Combat Robotics) using starter templates, or design a custom build?'));
       options.append(
-        guideButton('Combat Robotics / Standardized Kit', 'combat', guideAnswers.format === 'combat', () => { guideAnswers.format = 'combat'; guideStep = 'combat'; renderProjectGuideFlow(); }),
+        guideButton('Combat Robotics / Standardized Kit', 'combat', guideAnswers.format === 'combat', () => { guideAnswers.format = 'combat'; guideStep = 'action-plan'; renderProjectGuideFlow(); }),
         guideButton('Custom Build', 'custom', guideAnswers.format === 'custom', () => { guideAnswers.format = 'custom'; guideStep = 'custom'; renderProjectGuideFlow(); }),
       );
     } else if (guideStep === 'custom') {
@@ -315,7 +386,7 @@ function setupProjects() {
       const next = node('button', guideStep === 'workspace' ? 'See my path' : 'Continue', 'primary');
       next.type = 'button';
       next.disabled = !ready;
-      next.addEventListener('click', () => { guideStep = guideStep === 'custom' ? 'workspace' : 'custom-leaf'; renderProjectGuideFlow(); });
+      next.addEventListener('click', () => { guideStep = guideStep === 'custom' ? 'workspace' : 'action-plan'; renderProjectGuideFlow(); });
       actions.append(next);
     }
     question.append(actions);
