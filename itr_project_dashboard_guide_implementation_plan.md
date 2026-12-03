@@ -141,7 +141,7 @@ After pushing to `main` and confirming the Vercel deployment status is **Ready**
   - Run the **Standard Production Smoke Test**.
 
 ### Step 3.3: Add a Read-Only President Member Directory
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Target Files:** `api/index.py`, `web/pages/treasury_dashboard.html`, `web/scripts/dashboards.js`, `web/styles/editor.css`
 - **Task:**
   - Add a President-only endpoint that returns registered member names and email addresses from the existing durable account state.
