@@ -34,6 +34,12 @@ class AccountValidationTests(unittest.TestCase):
         self.assertEqual(created['email'], 'member@example.test')
         self.assertEqual(len(calls), 1)
 
+    def test_authenticate_rejects_malformed_email_before_database_access(self):
+        account = object.__new__(NeonAccounts)
+        account.connection = lambda: self.fail('Malformed emails must not query the database.')
+        with self.assertRaises(AccountError):
+            account.authenticate('itr', 'itr')
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -84,8 +84,11 @@ class NeonAccounts:
     def authenticate(self, email, password):
         if not isinstance(email, str) or not isinstance(password, str):
             raise AccountError('Invalid email or password.')
+        email = email.strip().lower()
+        if not EMAIL.fullmatch(email) or len(email) > 254:
+            raise AccountError('Invalid email or password.')
         with self.connection() as conn, conn.cursor() as cur:
-            cur.execute('SELECT id, name, email, password_hash, password_salt FROM itr_users WHERE email = %s', (email.strip().lower(),))
+            cur.execute('SELECT id, name, email, password_hash, password_salt FROM itr_users WHERE email = %s', (email,))
             row = cur.fetchone()
         if not row or not hmac.compare_digest(self.password_hash(password, bytes(row[4])), bytes(row[3])):
             raise AccountError('Incorrect email or password.')
