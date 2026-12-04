@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 import test_server
+from neon_accounts import AccountError
 
 
 class Dashboards(unittest.TestCase):
@@ -13,6 +14,7 @@ class Dashboards(unittest.TestCase):
             user = dict(id='00000000-0000-0000-0000-000000000001', name='Ada Builder', email='ada@example.test')
             def session_user(self, token): return self.user if token == 'member-token' else None
             def delete_session(self, token): pass
+            def authenticate(self, email, password): raise AccountError('Invalid email or password.')
         self.server.accounts = AccountStub()
         self.cookie = 'itr_session=member-token'
     tearDown = test_server.ServerTests.tearDown
@@ -310,17 +312,10 @@ class Dashboards(unittest.TestCase):
         self.treasurer_login()
         self.assertEqual(self.request('POST', '/api/inventory', {'action': 'save'})[0], 403)
 
-    def test_officer_sign_in_can_read_project_oversight_without_treasury_actions(self):
-        status, receipt = self.request('POST', '/api/projects', {'project': self.project(), 'operationId': 'officer-oversight'})
-        self.assertEqual(status, 200)
+    def test_magic_itr_member_login_is_rejected(self):
         status, session = self.request('POST', '/api/account/login', {'email': 'itr', 'password': 'itr'})
-        self.assertEqual(status, 200)
-        self.assertEqual(session['role'], 'admin')
-        status, overview = self.request('GET', '/api/admin/projects')
-        self.assertEqual(status, 200)
-        self.assertEqual(overview['projects'][0]['projectId'], receipt['projectId'])
-        self.assertEqual(self.request('GET', '/api/treasury/overview')[0], 200)
-        self.assertEqual(self.request('POST', '/api/treasury/projects/' + receipt['projectId'], {'record': {}})[0], 403)
+        self.assertEqual(status, 401)
+        self.assertIn('Invalid email or password.', session['error'])
 
 if __name__ == '__main__':
     unittest.main()

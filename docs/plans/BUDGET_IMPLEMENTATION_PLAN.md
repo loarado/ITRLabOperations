@@ -470,9 +470,9 @@ officers add images and justification after export.
 6. **Confirmed for the initial export:** officers add images and justification
    after download in Word or Google Docs. The app does not host uploads or
    embed images in this release.
-7. Confirm whether the emergency shared `itr` administrator may edit official
-   budget records. The recommendation is to keep it out of leadership approval
-   actions regardless.
+7. **Confirmed:** the shared `itr` / `itr` member-login bypass is removed.
+   Official budget actions require a real assigned Officer, Treasurer, or
+   President account.
 
 ## Change discipline
 

